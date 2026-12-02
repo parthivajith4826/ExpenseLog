@@ -1,0 +1,9 @@
+node_modules
+dist
+.env
+.env.local
+.env.*.local
+.vercel
+# your personal bank data — keep it off GitHub
+supabase/import_existing_data.sql
+.DS_Store
