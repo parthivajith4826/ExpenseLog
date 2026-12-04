@@ -5,9 +5,9 @@ import { AccountPicker, Empty, Segmented } from '../components/ui';
 import { dayLabel, findDuplicate, money, round2, todayISO } from '../utils';
 
 let draftSeq = 0;
-function makeDraft(raw, source, label) {
+function makeDraft(raw, source, label, lines) {
   draftSeq += 1;
-  return { key: `d${draftSeq}`, raw, source, label, ...parseMoneyText(raw) };
+  return { key: `d${draftSeq}`, raw, source, label, ...parseMoneyText(raw, { lines }) };
 }
 
 export default function AutoAdd({ txs, active, api, inbox, params, nav }) {
@@ -29,8 +29,8 @@ export default function AutoAdd({ txs, active, api, inbox, params, nav }) {
     for (const file of images) {
       setOcr({ name: file.name || 'screenshot', progress: 0 });
       try {
-        const raw = await readImageText(file, (p) => setOcr({ name: file.name || 'screenshot', progress: p }));
-        setDrafts((d) => [makeDraft(raw, 'screenshot', `Screenshot · ${file.name || 'pasted image'}`), ...d]);
+        const { text: raw, lines } = await readImageText(file, (p) => setOcr({ name: file.name || 'screenshot', progress: p }));
+        setDrafts((d) => [makeDraft(raw, 'screenshot', `Screenshot · ${file.name || 'pasted image'}`, lines), ...d]);
       } catch (e) {
         setOcrError(`Could not read ${file.name || 'the image'}: ${e.message || e}`);
       }
