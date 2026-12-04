@@ -1,16 +1,15 @@
-import { LayoutDashboard, ListChecks, Sparkles, Users, FileSpreadsheet, Settings, Lock, Wallet } from 'lucide-react';
+import { LayoutDashboard, ListChecks, Users, FileSpreadsheet, Settings, Lock, Wallet } from 'lucide-react';
 
 const ITEMS = [
   ['dashboard', 'Dashboard', LayoutDashboard],
-  ['auto', 'Auto add', Sparkles],
   ['log', 'Daily Log', ListChecks],
   ['accounts', 'Accounts', Users],
   ['import', 'Import / Export', FileSpreadsheet],
   ['settings', 'Settings', Settings],
 ];
 
-export default function Sidebar({ page, nav, missingCount, inboxCount, onLock }) {
-  const badges = { log: [missingCount, 'Entries without a note', 'amber'], auto: [inboxCount, 'New from your phone', 'green'] };
+export default function Sidebar({ page, nav, missingCount, onLock }) {
+  const badges = { log: [missingCount, 'Entries without a note', 'amber'] };
   return (
     <aside className="sidebar">
       <div className="brand">

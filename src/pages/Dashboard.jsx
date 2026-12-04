@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
-import { AlertCircle, Pencil, Sparkles } from 'lucide-react';
+import { AlertCircle, Pencil } from 'lucide-react';
 import EntryForm from '../components/EntryForm';
 import { AccountTag, Amount, Empty } from '../components/ui';
 import {
@@ -8,7 +8,7 @@ import {
   shiftMonth, sortDesc, summarize, todayISO,
 } from '../utils';
 
-export default function Dashboard({ txs, accounts, active, month, chips, api, openEntry, nav, missingCount, inboxCount }) {
+export default function Dashboard({ txs, accounts, active, month, chips, api, openEntry, nav, missingCount }) {
   const byId = useMemo(() => accountById(accounts), [accounts]);
   const monthStart = `${month}-01`;
   const nextStart = `${shiftMonth(month, 1)}-01`;
@@ -31,13 +31,8 @@ export default function Dashboard({ txs, accounts, active, month, chips, api, op
 
   return (
     <div className="page">
-      {(inboxCount > 0 || missingCount > 0) && (
+      {missingCount > 0 && (
         <div className="nudges">
-          {inboxCount > 0 && (
-            <button className="nudge green" onClick={() => nav('auto')}>
-              <Sparkles size={16} /> {inboxCount} new {inboxCount === 1 ? 'payment' : 'payments'} from your phone. Tap to add.
-            </button>
-          )}
           {missingCount > 0 && (
             <button className="nudge amber" onClick={() => nav('log', { noNote: true, allMonths: true })}>
               <AlertCircle size={16} /> {missingCount} entries have no note. Add them while you remember.
@@ -92,11 +87,8 @@ export default function Dashboard({ txs, accounts, active, month, chips, api, op
       {/* ---------- Add + recent ---------- */}
       <div className="grid-2">
         <section className="card">
-          <div className="card-head">
-            <h2>Quick add</h2>
-            <button className="btn ghost sm" onClick={() => nav('auto')}><Sparkles size={13} /> From bank SMS</button>
-          </div>
-          <EntryForm inline accounts={accounts} chips={chips} onSave={(row) => api.tx.add(row)} />
+          <div className="card-head"><h2>Quick add</h2></div>
+          <EntryForm inline accounts={accounts} txs={txs} chips={chips} onSave={(row) => api.tx.add(row)} />
         </section>
         <section className="card">
           <div className="card-head">

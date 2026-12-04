@@ -7,22 +7,10 @@ import Topbar from './components/Topbar';
 import Modal from './components/Modal';
 import EntryForm from './components/EntryForm';
 import Dashboard from './pages/Dashboard';
-import AutoAdd from './pages/AutoAdd';
 import Log from './pages/Log';
 import Accounts from './pages/Accounts';
 import ImportExport from './pages/ImportExport';
 import Settings from './pages/Settings';
-
-// Text shared to the installed app from another app (Android "Share" menu) arrives as URL parameters.
-function takeSharedText() {
-  const params = new URLSearchParams(window.location.search);
-  const text = [params.get('share_title'), params.get('share_text'), params.get('share_url')].filter(Boolean).join('\n');
-  if (text) {
-    sessionStorage.setItem('pendingShare', text);
-    window.history.replaceState(null, '', window.location.pathname);
-  }
-}
-takeSharedText();
 
 export default function App() {
   const [session, setSession] = useState(null);
@@ -60,7 +48,6 @@ function makeCrud(table, setter) {
 
 const PAGE_TITLES = {
   dashboard: 'Dashboard',
-  auto: 'Auto add from bank SMS',
   log: 'Daily Log',
   accounts: 'Accounts',
   import: 'Import / Export',
@@ -72,7 +59,6 @@ function Shell({ onLock }) {
   const [month, setMonth] = useState(monthOf(todayISO()));
   const [accounts, setAccounts] = useState([]);
   const [txs, setTxs] = useState([]);
-  const [inbox, setInbox] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [modal, setModal] = useState(null);
@@ -82,17 +68,12 @@ function Shell({ onLock }) {
     setLoading(true);
     setError('');
     try {
-      const [a, t, i] = await Promise.all([
+      const [a, t] = await Promise.all([
         fetchAll('accounts', 'created_at'),
         fetchAll('transactions', 'date'),
-        supabase.from('inbox').select('*').eq('status', 'new').order('received_at').then(({ data, error: e }) => {
-          if (e) throw e;
-          return data;
-        }),
       ]);
       setAccounts(a);
       setTxs(t);
-      setInbox(i);
     } catch (e) {
       setError(e.message || String(e));
     } finally {
@@ -103,15 +84,6 @@ function Shell({ onLock }) {
   useEffect(() => {
     load();
   }, [load]);
-
-  // Something was shared to the app before it was unlocked: open Auto add with it.
-  useEffect(() => {
-    const shared = sessionStorage.getItem('pendingShare');
-    if (shared) {
-      sessionStorage.removeItem('pendingShare');
-      setPage({ name: 'auto', params: { shared } });
-    }
-  }, []);
 
   // Auto-lock after inactivity
   useEffect(() => {
@@ -133,20 +105,6 @@ function Shell({ onLock }) {
   const api = useMemo(() => ({
     tx: makeCrud('transactions', setTxs),
     accounts: makeCrud('accounts', setAccounts),
-    inbox: {
-      ...makeCrud('inbox', setInbox),
-      // handled items leave the list
-      resolve: async (id, patch) => {
-        const { error: e } = await supabase.from('inbox').update(patch).eq('id', id);
-        if (e) throw e;
-        setInbox((p) => p.filter((x) => x.id !== id));
-      },
-      refresh: async () => {
-        const { data, error: e } = await supabase.from('inbox').select('*').eq('status', 'new').order('received_at');
-        if (e) throw e;
-        setInbox(data);
-      },
-    },
     addMany: async (rows) => {
       const added = [];
       for (let i = 0; i < rows.length; i += 500) {
@@ -171,9 +129,6 @@ function Shell({ onLock }) {
     content = <Accounts {...common} firstRun />;
   } else {
     switch (page.name) {
-      case 'auto':
-        content = <AutoAdd key={page.params.shared || 'auto'} {...common} inbox={inbox} params={page.params} />;
-        break;
       case 'log':
         content = <Log key={JSON.stringify(page.params)} {...common} params={page.params} />;
         break;
@@ -184,10 +139,10 @@ function Shell({ onLock }) {
         content = <ImportExport {...common} />;
         break;
       case 'settings':
-        content = <Settings autoLock={autoLock} setAutoLock={setAutoLock} onLock={onLock} api={api} />;
+        content = <Settings autoLock={autoLock} setAutoLock={setAutoLock} onLock={onLock} />;
         break;
       default:
-        content = <Dashboard {...common} missingCount={missingCount} inboxCount={inbox.length} />;
+        content = <Dashboard {...common} missingCount={missingCount} />;
     }
   }
 
@@ -195,7 +150,7 @@ function Shell({ onLock }) {
 
   return (
     <div className="layout">
-      <Sidebar page={page.name} nav={nav} missingCount={missingCount} inboxCount={inbox.length} onLock={onLock} />
+      <Sidebar page={page.name} nav={nav} missingCount={missingCount} onLock={onLock} />
       <main className="main">
         <Topbar
           title={PAGE_TITLES[page.name]}
@@ -221,6 +176,7 @@ function Shell({ onLock }) {
             key={modal.key}
             initial={modal.initial}
             accounts={accounts}
+            txs={txs}
             chips={chips}
             onSave={async (row) => {
               if (editing) await api.tx.update(modal.initial.id, row);

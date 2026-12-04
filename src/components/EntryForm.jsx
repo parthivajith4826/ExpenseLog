@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { activeAccounts, money, round2, todayISO } from '../utils';
+import { ClipboardPaste, X } from 'lucide-react';
+import { activeAccounts, dayLabel, findDuplicate, money, round2, todayISO } from '../utils';
+import { parseMoneyText } from '../parse';
 import { AccountPicker, Segmented } from './ui';
 
 /**
  * Add / edit form.
  * - onSave(row): main button (Enter). In inline mode the form resets afterwards.
  * - onSaveAnother(row): optional second button that saves and keeps the form open.
+ * - New entries can be filled from a pasted bank SMS (amount, spent / received, date).
  */
-export default function EntryForm({ initial, accounts, chips = [], onSave, onSaveAnother, onDelete, onCancel, inline }) {
+export default function EntryForm({ initial, accounts, txs = [], chips = [], onSave, onSaveAnother, onDelete, onCancel, inline }) {
   const choices = useMemo(() => {
     const list = activeAccounts(accounts);
     // when editing an entry of an archived account, still show that account
@@ -42,6 +45,8 @@ export default function EntryForm({ initial, accounts, chips = [], onSave, onSav
   const [err, setErr] = useState('');
   const [saved, setSaved] = useState('');
   const amountRef = useRef(null);
+  const [sms, setSms] = useState(null); // null = box closed
+  const [read, setRead] = useState(null); // what was found in the SMS
 
   useEffect(() => {
     if (!inline) amountRef.current?.focus();
@@ -52,6 +57,23 @@ export default function EntryForm({ initial, accounts, chips = [], onSave, onSav
     if (k === 'account_id' && next.to_account_id === v) next.to_account_id = choices.find((a) => a.id !== v)?.id || '';
     return next;
   });
+
+  function readSms(text) {
+    setSms(text);
+    if (!text.trim()) return setRead(null);
+    const r = parseMoneyText(text);
+    setRead(r);
+    if (r.amount) {
+      setErr('');
+      setF((p) => ({ ...p, amount: String(r.amount), type: r.type, date: r.date }));
+    }
+  }
+  const closeSms = () => { setSms(null); setRead(null); };
+
+  const duplicate = useMemo(() => {
+    if (initial?.id || !(Number(f.amount) > 0) || f.type === 'transfer') return null;
+    return findDuplicate(txs, { amount: round2(f.amount), type: f.type, date: f.date });
+  }, [txs, f.amount, f.type, f.date, initial]);
 
   if (choices.length === 0) {
     return <div className="hint">Add an account first (Accounts page), then you can log entries.</div>;
@@ -83,6 +105,7 @@ export default function EntryForm({ initial, accounts, chips = [], onSave, onSav
       await (another ? onSaveAnother : onSave)(row);
       if (another || inline) {
         setF((p) => ({ ...p, amount: '', note: '' }));
+        closeSms();
         setSaved(`Saved ${money(amount)}${note ? ` · ${note}` : ''}`);
         setTimeout(() => setSaved(''), 2500);
         amountRef.current?.focus();
@@ -98,6 +121,36 @@ export default function EntryForm({ initial, accounts, chips = [], onSave, onSav
 
   return (
     <form className={`entry-form ${inline ? 'inline' : ''}`} onSubmit={(e) => { e.preventDefault(); submit(false); }}>
+      {!initial?.id && (sms === null ? (
+        <button type="button" className="sms-open" onClick={() => setSms('')}>
+          <ClipboardPaste size={14} /> Paste a bank SMS to fill this in
+        </button>
+      ) : (
+        <div className="sms-box">
+          <div className="sms-head">
+            <span className="small"><ClipboardPaste size={14} /> Paste the bank SMS</span>
+            <button type="button" className="icon-btn" onClick={closeSms} aria-label="Close"><X size={14} /></button>
+          </div>
+          <textarea
+            className="input"
+            rows={3}
+            autoFocus
+            placeholder="e.g. Rs.500.00 debited from A/c XX1234 on 03-12-26 to VPA riju@okaxis…"
+            value={sms}
+            onChange={(e) => readSms(e.target.value)}
+          />
+          {read && (read.amount ? (
+            <div className={`sms-found ${read.isPayment ? '' : 'warn'}`}>
+              {read.isPayment ? '✓ Found' : '⚠ This may not be a payment (OTP, reminder or request?). Found'}{' '}
+              <b>{money(read.amount)}</b> {read.type === 'in' ? 'received' : 'spent'} on {dayLabel(read.date)}
+              {read.party && <> · {read.type === 'in' ? 'from' : 'to'} <b>{read.party}</b></>}.
+              {' '}Check the account, then type a note.
+            </div>
+          ) : (
+            <div className="sms-found warn">⚠ No amount found in this message. Type it in below.</div>
+          ))}
+        </div>
+      ))}
       <div className="amount-field" style={{ borderColor: typeColor[f.type] }}>
         <span>₹</span>
         <input
@@ -148,6 +201,12 @@ export default function EntryForm({ initial, accounts, chips = [], onSave, onSav
         </div>
       )}
 
+      {duplicate && (
+        <div className="sms-found warn">
+          ⚠ Already logged? {money(duplicate.amount)} {duplicate.type === 'in' ? 'received' : 'spent'} on {dayLabel(duplicate.date)}
+          {duplicate.note ? ` (${duplicate.note})` : ''}.
+        </div>
+      )}
       {err && <div className="form-error">{err}</div>}
       {saved && <div className="form-saved">✓ {saved}</div>}
 

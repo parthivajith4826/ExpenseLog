@@ -7,8 +7,8 @@ It uses React (Vite) for the page, Supabase for the database and PIN login, and 
 - **PIN / password lock**, auto-lock after inactivity
 - **Accounts**: add, rename, recolour, archive; optional monthly budget with a warning bar
 - **Quick add**: amount, account, spent / received / transfer between accounts, note, date, quick-note buttons
-- **Auto add**: bank SMS forwarded from your phone or pasted in are read automatically (amount, in/out, date, payee).
-  You only pick the account and type the note. Possible duplicates are flagged.
+- **Paste a bank SMS**: in the add form, paste the message and the amount, spent / received and date are filled in.
+  You check the account and type the note. A warning shows if the same amount was already logged that day.
 - **Dashboard**: bank total, each account's balance and this month's in / out, spending per day, biggest expenses
 - **Daily log**: grouped by day, search, filter by account, "no note" reminder with inline note editing
 - **Import / Export**: Excel backup that can be imported back; one-time import of a hand-made sheet
@@ -28,8 +28,8 @@ It uses React (Vite) for the page, Supabase for the database and PIN login, and 
    - In the left menu, open **SQL Editor**, then **New query**.
    - Open the file `supabase/schema.sql` from this folder, copy **everything**, and paste it in.
    - Click **Run**. You should see "Success. No rows returned".
-   - Check: in the left menu, **Table Editor** should now show `accounts`, `transactions` and `inbox`.
-   - **Already set up the first version?** Run `supabase/migrations/002_accounts_and_auto_entry.sql` instead.
+   - Check: in the left menu, **Table Editor** should now show `accounts` and `transactions`.
+   - **Already set up the first version?** Run `supabase/migrations/002_accounts.sql` instead.
      It moves your Parthiv / Ajith entries into accounts and removes nothing else.
 4. Create your PIN login:
    - Left menu: **Authentication**, then **Users**, then **Add user**, then **Create new user**.
@@ -97,16 +97,6 @@ If you change environment variables later, go to **Deployments**, then **⋯**, 
 
 ---
 
-## Bank SMS added automatically
-
-A web page can't read SMS, so a free automation app on the phone forwards only bank messages
-(text containing "debited" / "credited") to the database. They wait on the **Auto add** page until you confirm them.
-Open **Settings → Bank SMS**, press **Create my phone link**, and follow the steps shown there for
-**MacroDroid** (Android) or **Shortcuts** (iPhone). Use **Send a test message** to check it works.
-
-Without automation: on Android, install the app (Chrome → ⋮ → Add to Home screen), then in the Messages app
-long-press a bank SMS → **Share** → **Expenses**. Or paste the text on the **Auto add** page.
-
 ## How the money is calculated
 
 - **Spent** takes money out of that account. **Received** adds to it.
@@ -122,5 +112,5 @@ long-press a bank SMS → **Share** → **Expenses**. Or paste the text on the *
 | "Wrong PIN" | The PIN is the password of the user in Supabase → Authentication → Users. Reset it there if needed. |
 | "Email not confirmed" | Recreate the user with **Auto Confirm User** ticked. |
 | Data does not load / permission error | Run `supabase/schema.sql` (new project) or the migration (old project) again in the SQL Editor. |
-| "column account_id does not exist" | The database is still the first version. Run `supabase/migrations/002_accounts_and_auto_entry.sql`. |
+| "column account_id does not exist" | The database is still the first version. Run `supabase/migrations/002_accounts.sql`. |
 | Supabase project paused | Free projects pause after about a week with no use. Open the Supabase dashboard and click **Restore**. |
