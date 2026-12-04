@@ -1,45 +1,18 @@
-// ---------- People ----------
-export const PEOPLE = {
-  parthiv: { key: 'parthiv', name: 'Parthiv', color: '#3b82f6' },
-  ajith: { key: 'ajith', name: 'Ajith', color: '#f59e0b' },
-};
-export const otherPerson = (p) => (p === 'parthiv' ? 'ajith' : 'parthiv');
+// ---------- Accounts ----------
+export const ACCOUNT_COLORS = ['#3b82f6', '#f59e0b', '#10b981', '#ef4444', '#8b5cf6', '#ec4899', '#14b8a6', '#64748b'];
 
-// ---------- Categories ----------
-export const CATEGORIES = [
-  'Food', 'Travel', 'Bills', 'Rent', 'Family', 'Loan / EMI',
-  'Shopping', 'Health', 'Friends', 'Income', 'Transfer', 'Other',
-];
-export const CATEGORY_COLORS = {
-  Food: '#7ab51d', Travel: '#3b82f6', Bills: '#8b5cf6', Rent: '#ef4444',
-  Family: '#f59e0b', 'Loan / EMI': '#0ea5e9', Shopping: '#ec4899', Health: '#14b8a6',
-  Friends: '#a16207', Income: '#22c55e', Transfer: '#64748b', Other: '#cbd5e1',
-};
+export const sortAccounts = (a, b) => (a.sort_order - b.sort_order) || a.created_at.localeCompare(b.created_at);
+export const activeAccounts = (accounts) => accounts.filter((a) => !a.archived).sort(sortAccounts);
+export const accountById = (accounts) => Object.fromEntries(accounts.map((a) => [a.id, a]));
+export const nextColor = (accounts) => ACCOUNT_COLORS.find((c) => !accounts.some((a) => a.color === c)) || ACCOUNT_COLORS[accounts.length % ACCOUNT_COLORS.length];
 
-const KEYWORDS = [
-  ['Food', ['tea', 'chaya', 'coffee', 'food', 'lunch', 'dinner', 'breakfast', 'snack', 'hotel', 'swiggy', 'zomato', 'palacharakk', 'grocery', 'kinnathappam', 'juice', 'milk']],
-  ['Travel', ['bus', 'petrol', 'auto', 'train', 'metro', 'uber', 'ola', 'fuel', 'taxi']],
-  ['Bills', ['recharge', 'current bill', 'electricity', 'wifi', 'internet', 'bill', 'insurance', 'pollution']],
-  ['Rent', ['rent']],
-  ['Loan / EMI', ['kuri', 'hdfc', 'loan', 'emi', 'post bank', 'postbank']],
-  ['Family', ['amma', 'leena', 'ajila', 'family']],
-  ['Shopping', ['flipkart', 'amazon', 'shopping', 'dress', 'hip hopz']],
-  ['Health', ['medicine', 'doctor', 'hospital', 'pharmacy', 'ems', 'clinic']],
-];
+/** Does this entry touch the account (as sender or, for transfers, receiver)? */
+export const touches = (t, accountId) => t.account_id === accountId || t.to_account_id === accountId;
 
-export function guessCategory(note, type = 'out') {
-  if (type === 'in') return 'Income';
-  if (type === 'transfer') return 'Transfer';
-  const n = (note || '').toLowerCase();
-  if (!n) return 'Other';
-  for (const [cat, words] of KEYWORDS) if (words.some((w) => n.includes(w))) return cat;
-  return 'Other';
-}
+// ---------- Quick-note buttons ----------
+const DEFAULT_CHIPS = ['Tea', 'Food', 'Bus', 'Petrol', 'Groceries', 'Rent', 'Recharge', 'Medicine'];
 
-const DEFAULT_CHIPS = ['Tea', 'Bus', 'Petrol', 'Food', 'Rent', 'Recharge', 'Kuri', 'HDFC', 'Leena', 'Medicine'];
-
-// Quick-note buttons: your most used notes first, then defaults.
-export function buildChips(txs, max = 10) {
+export function buildChips(txs, max = 8) {
   const counts = new Map();
   for (const t of txs) {
     const n = (t.note || '').trim();
@@ -71,7 +44,7 @@ export function money(n, { sign = false } = {}) {
   return `${prefix}₹${nf.format(Math.abs(v))}`;
 }
 
-// ---------- Dates (always local, as YYYY-MM-DD strings) ----------
+// ---------- Dates (local, as YYYY-MM-DD strings) ----------
 export const pad = (n) => String(n).padStart(2, '0');
 export const toISO = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 export const todayISO = () => toISO(new Date());
@@ -95,72 +68,61 @@ export function daysInMonth(key) {
   const [y, m] = key.split('-').map(Number);
   return new Date(y, m, 0).getDate();
 }
+export function daysBetween(a, b) {
+  const [y1, m1, d1] = a.split('-').map(Number);
+  const [y2, m2, d2] = b.split('-').map(Number);
+  return Math.round((new Date(y2, m2 - 1, d2) - new Date(y1, m1 - 1, d1)) / 86400000);
+}
 
 // ---------- Calculations ----------
 export const sortAsc = (a, b) => a.date.localeCompare(b.date) || (a.created_at || '').localeCompare(b.created_at || '');
 export const sortDesc = (a, b) => sortAsc(b, a);
 export const isMissingNote = (t) => !t.note || !t.note.trim();
 
-/**
- * Shares of the one bank account.
- * debt > 0  -> Parthiv owes Ajith that much; debt < 0 -> Ajith owes Parthiv.
- * Debt = net transfers (loans) + any share that went below zero (spent the other's money).
- */
+/** Balance of every account, and the bank total. Optional: only entries before a date. */
 export function balances(txs, { before } = {}) {
-  const b = { parthiv: 0, ajith: 0 };
-  let loan = 0;
+  const by = {};
+  let total = 0;
   for (const t of txs) {
     if (before && t.date >= before) continue;
     const a = Number(t.amount);
-    if (t.type === 'in') b[t.person] += a;
-    else if (t.type === 'out') b[t.person] -= a;
+    if (t.type === 'in') { by[t.account_id] = (by[t.account_id] || 0) + a; total += a; }
+    else if (t.type === 'out') { by[t.account_id] = (by[t.account_id] || 0) - a; total -= a; }
     else if (t.type === 'transfer') {
-      b[t.person] -= a;
-      b[otherPerson(t.person)] += a;
-      loan += t.person === 'ajith' ? a : -a;
+      by[t.account_id] = (by[t.account_id] || 0) - a;
+      by[t.to_account_id] = (by[t.to_account_id] || 0) + a;
     }
   }
-  const debt = loan + Math.max(0, -b.parthiv) - Math.max(0, -b.ajith);
-  return { parthiv: round2(b.parthiv), ajith: round2(b.ajith), total: round2(b.parthiv + b.ajith), debt: round2(debt) };
+  for (const k of Object.keys(by)) by[k] = round2(by[k]);
+  return { by, total: round2(total) };
 }
 
-export function debtText(debt) {
-  if (Math.abs(debt) < 0.01) return 'All settled';
-  return debt > 0 ? `Parthiv owes Ajith ${money(debt)}` : `Ajith owes Parthiv ${money(-debt)}`;
-}
-
+/** Money in / out / transfers per account for a list of entries. */
 export function summarize(list) {
-  const blank = () => ({ in: 0, out: 0, tin: 0, tout: 0 });
-  const s = { parthiv: blank(), ajith: blank() };
+  const s = {};
+  const get = (id) => (s[id] ||= { in: 0, out: 0, tin: 0, tout: 0 });
   for (const t of list) {
     const a = Number(t.amount);
-    if (t.type === 'in') s[t.person].in += a;
-    else if (t.type === 'out') s[t.person].out += a;
-    else if (t.type === 'transfer') {
-      s[t.person].tout += a;
-      s[otherPerson(t.person)].tin += a;
-    }
+    if (t.type === 'in') get(t.account_id).in += a;
+    else if (t.type === 'out') get(t.account_id).out += a;
+    else if (t.type === 'transfer') { get(t.account_id).tout += a; get(t.to_account_id).tin += a; }
   }
   return s;
 }
 
-export function dailySeries(list, month) {
-  const days = Array.from({ length: daysInMonth(month) }, (_, i) => ({ day: i + 1, parthiv: 0, ajith: 0 }));
+/** Spending per day of a month, one key per account id. */
+export function dailySeries(list, month, accounts) {
+  const days = Array.from({ length: daysInMonth(month) }, (_, i) => {
+    const row = { day: i + 1 };
+    for (const a of accounts) row[a.id] = 0;
+    return row;
+  });
   for (const t of list) {
     if (t.type !== 'out' || monthOf(t.date) !== month) continue;
-    days[Number(t.date.slice(8)) - 1][t.person] += Number(t.amount);
+    const row = days[Number(t.date.slice(8)) - 1];
+    row[t.account_id] = round2((row[t.account_id] || 0) + Number(t.amount));
   }
-  return days.map((d) => ({ ...d, parthiv: round2(d.parthiv), ajith: round2(d.ajith) }));
-}
-
-export function categorySplit(list) {
-  const m = new Map();
-  for (const t of list) {
-    if (t.type !== 'out') continue;
-    const c = t.category || 'Other';
-    m.set(c, (m.get(c) || 0) + Number(t.amount));
-  }
-  return [...m.entries()].map(([name, value]) => ({ name, value: round2(value) })).sort((a, b) => b.value - a.value);
+  return days;
 }
 
 export function groupByDate(list) {
@@ -176,4 +138,10 @@ export function groupByDate(list) {
     if (t.type === 'out') cur.out += Number(t.amount);
   }
   return groups;
+}
+
+/** Possible duplicate: same amount and type within a day of the given date. */
+export function findDuplicate(txs, { amount, type, date }) {
+  if (!amount || !date) return null;
+  return txs.find((t) => t.type === type && Math.abs(Number(t.amount) - amount) < 0.01 && Math.abs(daysBetween(t.date, date)) <= 1) || null;
 }

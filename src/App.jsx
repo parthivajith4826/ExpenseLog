@@ -1,18 +1,28 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase, configured, fetchAll } from './supabase';
-import { buildChips, isMissingNote, monthOf, todayISO } from './utils';
+import { activeAccounts, buildChips, isMissingNote, monthOf, todayISO } from './utils';
 import PinLock from './components/PinLock';
 import Sidebar from './components/Sidebar';
 import Topbar from './components/Topbar';
 import Modal from './components/Modal';
 import EntryForm from './components/EntryForm';
 import Dashboard from './pages/Dashboard';
+import AutoAdd from './pages/AutoAdd';
 import Log from './pages/Log';
-import Summary from './pages/Summary';
-import Recurring from './pages/Recurring';
-import Reconcile from './pages/Reconcile';
+import Accounts from './pages/Accounts';
 import ImportExport from './pages/ImportExport';
 import Settings from './pages/Settings';
+
+// Text shared to the installed app from another app (Android "Share" menu) arrives as URL parameters.
+function takeSharedText() {
+  const params = new URLSearchParams(window.location.search);
+  const text = [params.get('share_title'), params.get('share_text'), params.get('share_url')].filter(Boolean).join('\n');
+  if (text) {
+    sessionStorage.setItem('pendingShare', text);
+    window.history.replaceState(null, '', window.location.pathname);
+  }
+}
+takeSharedText();
 
 export default function App() {
   const [session, setSession] = useState(null);
@@ -50,10 +60,9 @@ function makeCrud(table, setter) {
 
 const PAGE_TITLES = {
   dashboard: 'Dashboard',
+  auto: 'Auto add from SMS & screenshots',
   log: 'Daily Log',
-  summary: 'Monthly Summary',
-  recurring: 'Recurring Payments',
-  reconcile: 'Reconcile with Bank',
+  accounts: 'Accounts',
   import: 'Import / Export',
   settings: 'Settings',
 };
@@ -61,9 +70,9 @@ const PAGE_TITLES = {
 function Shell({ onLock }) {
   const [page, setPage] = useState({ name: 'dashboard', params: {} });
   const [month, setMonth] = useState(monthOf(todayISO()));
+  const [accounts, setAccounts] = useState([]);
   const [txs, setTxs] = useState([]);
-  const [recurring, setRecurring] = useState([]);
-  const [recons, setRecons] = useState([]);
+  const [inbox, setInbox] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [modal, setModal] = useState(null);
@@ -73,14 +82,17 @@ function Shell({ onLock }) {
     setLoading(true);
     setError('');
     try {
-      const [t, r, c] = await Promise.all([
+      const [a, t, i] = await Promise.all([
+        fetchAll('accounts', 'created_at'),
         fetchAll('transactions', 'date'),
-        fetchAll('recurring', 'created_at'),
-        fetchAll('reconciliations', 'date'),
+        supabase.from('inbox').select('*').eq('status', 'new').order('received_at').then(({ data, error: e }) => {
+          if (e) throw e;
+          return data;
+        }),
       ]);
+      setAccounts(a);
       setTxs(t);
-      setRecurring(r);
-      setRecons(c);
+      setInbox(i);
     } catch (e) {
       setError(e.message || String(e));
     } finally {
@@ -91,6 +103,15 @@ function Shell({ onLock }) {
   useEffect(() => {
     load();
   }, [load]);
+
+  // Something was shared to the app before it was unlocked: open Auto add with it.
+  useEffect(() => {
+    const shared = sessionStorage.getItem('pendingShare');
+    if (shared) {
+      sessionStorage.removeItem('pendingShare');
+      setPage({ name: 'auto', params: { shared } });
+    }
+  }, []);
 
   // Auto-lock after inactivity
   useEffect(() => {
@@ -109,60 +130,72 @@ function Shell({ onLock }) {
     };
   }, [autoLock, onLock]);
 
-  const api = useMemo(() => {
-    const tx = makeCrud('transactions', setTxs);
-    return {
-      tx,
-      recurring: makeCrud('recurring', setRecurring),
-      recons: makeCrud('reconciliations', setRecons),
-      addMany: async (rows) => {
-        const added = [];
-        for (let i = 0; i < rows.length; i += 500) {
-          const { data, error: err } = await supabase.from('transactions').insert(rows.slice(i, i + 500)).select();
-          if (err) throw err;
-          added.push(...data);
-        }
-        setTxs((p) => [...p, ...added]);
-        return added.length;
+  const api = useMemo(() => ({
+    tx: makeCrud('transactions', setTxs),
+    accounts: makeCrud('accounts', setAccounts),
+    inbox: {
+      ...makeCrud('inbox', setInbox),
+      // handled items leave the list
+      resolve: async (id, patch) => {
+        const { error: e } = await supabase.from('inbox').update(patch).eq('id', id);
+        if (e) throw e;
+        setInbox((p) => p.filter((x) => x.id !== id));
       },
-    };
-  }, []);
+      refresh: async () => {
+        const { data, error: e } = await supabase.from('inbox').select('*').eq('status', 'new').order('received_at');
+        if (e) throw e;
+        setInbox(data);
+      },
+    },
+    addMany: async (rows) => {
+      const added = [];
+      for (let i = 0; i < rows.length; i += 500) {
+        const { data, error: e } = await supabase.from('transactions').insert(rows.slice(i, i + 500)).select();
+        if (e) throw e;
+        added.push(...data);
+      }
+      setTxs((p) => [...p, ...added]);
+      return added.length;
+    },
+  }), []);
 
+  const active = useMemo(() => activeAccounts(accounts), [accounts]);
   const chips = useMemo(() => buildChips(txs), [txs]);
   const missingCount = useMemo(() => txs.filter(isMissingNote).length, [txs]);
   const nav = (name, params = {}) => setPage({ name, params });
   const openEntry = (initial = null) => setModal({ initial, key: Date.now() });
 
-  const common = { txs, month, api, openEntry, chips, nav, recurring };
+  const common = { txs, accounts, active, month, api, openEntry, chips, nav };
   let content;
-  switch (page.name) {
-    case 'log':
-      content = <Log key={JSON.stringify(page.params)} {...common} params={page.params} />;
-      break;
-    case 'summary':
-      content = <Summary {...common} />;
-      break;
-    case 'recurring':
-      content = <Recurring {...common} />;
-      break;
-    case 'reconcile':
-      content = <Reconcile {...common} recons={recons} />;
-      break;
-    case 'import':
-      content = <ImportExport {...common} />;
-      break;
-    case 'settings':
-      content = <Settings autoLock={autoLock} setAutoLock={setAutoLock} onLock={onLock} />;
-      break;
-    default:
-      content = <Dashboard {...common} missingCount={missingCount} />;
+  if (!loading && !error && accounts.length === 0 && page.name !== 'settings') {
+    content = <Accounts {...common} firstRun />;
+  } else {
+    switch (page.name) {
+      case 'auto':
+        content = <AutoAdd key={page.params.shared || 'auto'} {...common} inbox={inbox} params={page.params} />;
+        break;
+      case 'log':
+        content = <Log key={JSON.stringify(page.params)} {...common} params={page.params} />;
+        break;
+      case 'accounts':
+        content = <Accounts {...common} />;
+        break;
+      case 'import':
+        content = <ImportExport {...common} />;
+        break;
+      case 'settings':
+        content = <Settings autoLock={autoLock} setAutoLock={setAutoLock} onLock={onLock} api={api} />;
+        break;
+      default:
+        content = <Dashboard {...common} missingCount={missingCount} inboxCount={inbox.length} />;
+    }
   }
 
   const editing = modal?.initial?.id;
 
   return (
     <div className="layout">
-      <Sidebar page={page.name} nav={nav} missingCount={missingCount} onLock={onLock} />
+      <Sidebar page={page.name} nav={nav} missingCount={missingCount} inboxCount={inbox.length} onLock={onLock} />
       <main className="main">
         <Topbar
           title={PAGE_TITLES[page.name]}
@@ -170,7 +203,7 @@ function Shell({ onLock }) {
           setMonth={setMonth}
           onAdd={() => openEntry()}
           onLock={onLock}
-          showMonth={['dashboard', 'log', 'summary', 'recurring'].includes(page.name)}
+          showMonth={['dashboard', 'log'].includes(page.name)}
         />
         {error && (
           <div className="banner error">
@@ -178,16 +211,16 @@ function Shell({ onLock }) {
           </div>
         )}
         {loading ? <div className="loading">Loading your entries…</div> : content}
-        <footer className="footer">Expense Log · Parthiv &amp; Ajith</footer>
       </main>
 
-      <button className="fab" onClick={() => openEntry()} aria-label="Add entry">+</button>
+      {active.length > 0 && <button className="fab" onClick={() => openEntry()} aria-label="Add entry">+</button>}
 
       {modal && (
         <Modal title={editing ? 'Edit entry' : 'Add entry'} onClose={() => setModal(null)}>
           <EntryForm
             key={modal.key}
             initial={modal.initial}
+            accounts={accounts}
             chips={chips}
             onSave={async (row) => {
               if (editing) await api.tx.update(modal.initial.id, row);

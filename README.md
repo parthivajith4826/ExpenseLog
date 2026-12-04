@@ -1,12 +1,17 @@
-# Expense Log: Parthiv & Ajith
+# Expense Log
 
-A small web app to log daily money in and out of the one bank account that holds Parthiv's and Ajith's money.
+A small web app to log the money in one shared bank account, split into accounts (one per person).
 It uses React (Vite) for the page, Supabase for the database and PIN login, and Vercel for hosting.
 
-**Features:** quick add · live balances (bank total / Parthiv / Ajith / who owes whom) · daily log grouped by date ·
-edit and delete · filters and search · quick-note buttons · Excel import (fixes mixed-up dates) · reconcile with bank ·
-transfers between you · monthly summary · recurring payments · Excel/CSV export · PIN lock with auto-lock ·
-charts · "no note" reminder.
+**Features**
+- **PIN / password lock**, auto-lock after inactivity
+- **Accounts**: add, rename, recolour, archive; optional monthly budget with a warning bar
+- **Quick add**: amount, account, spent / received / transfer between accounts, note, date, quick-note buttons
+- **Auto add**: bank SMS forwarded from your phone, pasted SMS text, or payment screenshots (GPay / PhonePe / Paytm)
+  are read automatically. You only pick the account and type the note. Possible duplicates are flagged.
+- **Dashboard**: bank total, each account's balance and this month's in / out, spending per day, biggest expenses
+- **Daily log**: grouped by day, search, filter by account, "no note" reminder with inline note editing
+- **Import / Export**: Excel backup that can be imported back; one-time import of a hand-made sheet
 
 ---
 
@@ -23,7 +28,9 @@ charts · "no note" reminder.
    - In the left menu, open **SQL Editor**, then **New query**.
    - Open the file `supabase/schema.sql` from this folder, copy **everything**, and paste it in.
    - Click **Run**. You should see "Success. No rows returned".
-   - Check: in the left menu, **Table Editor** should now show `transactions`, `recurring` and `reconciliations`.
+   - Check: in the left menu, **Table Editor** should now show `accounts`, `transactions` and `inbox`.
+   - **Already set up the first version?** Run `supabase/migrations/002_accounts_and_auto_entry.sql` instead.
+     It moves your Parthiv / Ajith entries into accounts and removes nothing else.
 4. Create your PIN login:
    - Left menu: **Authentication**, then **Users**, then **Add user**, then **Create new user**.
    - Email: your email (any email you own).
@@ -61,7 +68,8 @@ You need 3 values:
    npm run dev
    ```
 5. Open the link it prints (usually http://localhost:5173) and type your PIN.
-6. Go to **Import / Export**, choose `Expense Sheet.xlsx`, check the preview, and press **Import**.
+6. The first time, the app asks you to create the accounts (one per person).
+7. Go to **Import / Export**, choose `Expense Sheet.xlsx`, check the preview, and press **Import**.
 
 ## Part 4: Put it online with Vercel (free)
 
@@ -89,12 +97,22 @@ If you change environment variables later, go to **Deployments**, then **⋯**, 
 
 ---
 
+## Bank SMS added automatically
+
+A web page can't read SMS, so a free automation app on the phone forwards only bank messages
+(text containing "debited" / "credited") to the database. They wait on the **Auto add** page until you confirm them.
+Open **Settings → Bank SMS**, press **Create my phone link**, and follow the steps shown there for
+**MacroDroid** (Android) or **Shortcuts** (iPhone). Use **Send a test message** to check it works.
+
+Without automation: on Android, install the app (Chrome → ⋮ → Add to Home screen), then in the Messages app
+long-press a bank SMS → **Share** → **Expenses**. Or paste the text / add a screenshot on the **Auto add** page.
+
 ## How the money is calculated
 
-- **Spent** takes money out of that person's share. **Received** adds to it.
-- **Transfer** moves money from one person to the other (for example, Parthiv borrows from Ajith). The bank total stays the same.
-- **Bank total = Parthiv + Ajith.** It is always calculated from the entries, never typed.
-- **Who owes whom** = transfers (loans) plus any amount a person spent beyond their own share.
+- **Spent** takes money out of that account. **Received** adds to it.
+- **Transfer** moves money from one account to another (for example, one person borrows from another). The bank total stays the same.
+- **Bank total = the sum of all accounts.** It is always calculated from the entries, never typed.
+- An account below zero (shown in red) has spent someone else's money.
 
 ## Troubleshooting
 
@@ -103,5 +121,6 @@ If you change environment variables later, go to **Deployments**, then **⋯**, 
 | "Almost there" screen | `.env.local` is missing or a value is empty. Restart `npm run dev` after editing it. |
 | "Wrong PIN" | The PIN is the password of the user in Supabase → Authentication → Users. Reset it there if needed. |
 | "Email not confirmed" | Recreate the user with **Auto Confirm User** ticked. |
-| Data does not load / permission error | Run `supabase/schema.sql` again in the SQL Editor. |
+| Data does not load / permission error | Run `supabase/schema.sql` (new project) or the migration (old project) again in the SQL Editor. |
+| "column account_id does not exist" | The database is still the first version. Run `supabase/migrations/002_accounts_and_auto_entry.sql`. |
 | Supabase project paused | Free projects pause after about a week with no use. Open the Supabase dashboard and click **Restore**. |

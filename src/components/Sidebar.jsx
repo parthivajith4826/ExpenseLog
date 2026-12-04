@@ -1,16 +1,16 @@
-import { LayoutDashboard, ListChecks, PieChart, Repeat, Scale, FileSpreadsheet, Settings, Lock, Wallet } from 'lucide-react';
+import { LayoutDashboard, ListChecks, Sparkles, Users, FileSpreadsheet, Settings, Lock, Wallet } from 'lucide-react';
 
 const ITEMS = [
   ['dashboard', 'Dashboard', LayoutDashboard],
+  ['auto', 'Auto add', Sparkles],
   ['log', 'Daily Log', ListChecks],
-  ['summary', 'Monthly Summary', PieChart],
-  ['recurring', 'Recurring', Repeat],
-  ['reconcile', 'Reconcile', Scale],
+  ['accounts', 'Accounts', Users],
   ['import', 'Import / Export', FileSpreadsheet],
   ['settings', 'Settings', Settings],
 ];
 
-export default function Sidebar({ page, nav, missingCount, onLock }) {
+export default function Sidebar({ page, nav, missingCount, inboxCount, onLock }) {
+  const badges = { log: [missingCount, 'Entries without a note', 'amber'], auto: [inboxCount, 'New from your phone', 'green'] };
   return (
     <aside className="sidebar">
       <div className="brand">
@@ -18,13 +18,16 @@ export default function Sidebar({ page, nav, missingCount, onLock }) {
         <span>Expense<b>Log</b></span>
       </div>
       <nav>
-        {ITEMS.map(([key, label, Icon]) => (
-          <button key={key} className={`nav-item ${page === key ? 'active' : ''}`} onClick={() => nav(key)}>
-            <Icon size={18} />
-            <span>{label}</span>
-            {key === 'log' && missingCount > 0 && <em className="badge" title="Entries without a note">{missingCount}</em>}
-          </button>
-        ))}
+        {ITEMS.map(([key, label, Icon]) => {
+          const [count, title, color] = badges[key] || [];
+          return (
+            <button key={key} className={`nav-item ${page === key ? 'active' : ''}`} onClick={() => nav(key)}>
+              <Icon size={18} />
+              <span>{label}</span>
+              {count > 0 && <em className={`badge ${color}`} title={title}>{count}</em>}
+            </button>
+          );
+        })}
         <button className="nav-item" onClick={onLock}>
           <Lock size={18} />
           <span>Lock</span>

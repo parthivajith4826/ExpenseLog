@@ -1,34 +1,41 @@
-import { useEffect, useRef, useState } from 'react';
-import { CATEGORIES, PEOPLE, guessCategory, money, otherPerson, round2, todayISO } from '../utils';
-import { Segmented } from './ui';
-
-function blank() {
-  return {
-    date: todayISO(),
-    person: localStorage.getItem('lastPerson') || 'parthiv',
-    type: localStorage.getItem('lastType') || 'out',
-    amount: '',
-    note: '',
-    category: '',
-    recurring_id: null,
-  };
-}
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { activeAccounts, money, round2, todayISO } from '../utils';
+import { AccountPicker, Segmented } from './ui';
 
 /**
  * Add / edit form.
  * - onSave(row): main button (Enter). In inline mode the form resets afterwards.
  * - onSaveAnother(row): optional second button that saves and keeps the form open.
  */
-export default function EntryForm({ initial, chips = [], onSave, onSaveAnother, onDelete, onCancel, inline }) {
+export default function EntryForm({ initial, accounts, chips = [], onSave, onSaveAnother, onDelete, onCancel, inline }) {
+  const choices = useMemo(() => {
+    const list = activeAccounts(accounts);
+    // when editing an entry of an archived account, still show that account
+    for (const id of [initial?.account_id, initial?.to_account_id]) {
+      const a = accounts.find((x) => x.id === id);
+      if (a && !list.includes(a)) list.push(a);
+    }
+    return list;
+  }, [accounts, initial]);
+
   const [f, setF] = useState(() => {
-    const base = blank();
+    const remembered = localStorage.getItem('lastAccount');
+    const first = choices.find((a) => a.id === remembered)?.id || choices[0]?.id || '';
+    const base = {
+      date: todayISO(),
+      account_id: first,
+      to_account_id: choices.find((a) => a.id !== first)?.id || '',
+      type: localStorage.getItem('lastType') || 'out',
+      amount: '',
+      note: '',
+    };
     if (!initial) return base;
     return {
       ...base,
       ...initial,
+      to_account_id: initial.to_account_id || base.to_account_id,
       amount: initial.amount != null ? String(initial.amount) : '',
       note: initial.note || '',
-      category: initial.category || '',
     };
   });
   const [busy, setBusy] = useState(false);
@@ -40,7 +47,15 @@ export default function EntryForm({ initial, chips = [], onSave, onSaveAnother, 
     if (!inline) amountRef.current?.focus();
   }, [inline]);
 
-  const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
+  const set = (k, v) => setF((p) => {
+    const next = { ...p, [k]: v };
+    if (k === 'account_id' && next.to_account_id === v) next.to_account_id = choices.find((a) => a.id !== v)?.id || '';
+    return next;
+  });
+
+  if (choices.length === 0) {
+    return <div className="hint">Add an account first (Accounts page), then you can log entries.</div>;
+  }
 
   async function submit(another) {
     const amount = round2(f.amount);
@@ -49,28 +64,25 @@ export default function EntryForm({ initial, chips = [], onSave, onSaveAnother, 
       amountRef.current?.focus();
       return;
     }
-    if (!f.date) {
-      setErr('Pick a date');
-      return;
-    }
+    if (!f.date) return setErr('Pick a date');
+    if (f.type === 'transfer' && (!f.to_account_id || f.to_account_id === f.account_id)) return setErr('Pick who receives the transfer');
     setBusy(true);
     setErr('');
     try {
       const note = f.note.trim();
       const row = {
         date: f.date,
-        person: f.person,
+        account_id: f.account_id,
+        to_account_id: f.type === 'transfer' ? f.to_account_id : null,
         type: f.type,
         amount,
         note: note || null,
-        category: f.category || guessCategory(note, f.type),
-        recurring_id: f.recurring_id || null,
       };
-      localStorage.setItem('lastPerson', f.person);
+      localStorage.setItem('lastAccount', f.account_id);
       localStorage.setItem('lastType', f.type);
       await (another ? onSaveAnother : onSave)(row);
       if (another || inline) {
-        setF((p) => ({ ...p, amount: '', note: '', category: '', recurring_id: null }));
+        setF((p) => ({ ...p, amount: '', note: '' }));
         setSaved(`Saved ${money(amount)}${note ? ` · ${note}` : ''}`);
         setTimeout(() => setSaved(''), 2500);
         amountRef.current?.focus();
@@ -101,56 +113,40 @@ export default function EntryForm({ initial, chips = [], onSave, onSaveAnother, 
       </div>
 
       <div className="form-row">
+        <AccountPicker accounts={choices} value={f.account_id} onChange={(v) => set('account_id', v)} />
         <Segmented
-          options={[['parthiv', 'Parthiv', PEOPLE.parthiv.color], ['ajith', 'Ajith', PEOPLE.ajith.color]]}
-          value={f.person}
-          onChange={(v) => set('person', v)}
-        />
-        <Segmented
-          options={[['out', 'Spent', '#e5484d'], ['in', 'Received', '#5c9a12'], ['transfer', 'Transfer', '#64748b']]}
+          options={[
+            ['out', 'Spent', '#e5484d'],
+            ['in', 'Received', '#5c9a12'],
+            ...(choices.length > 1 ? [['transfer', 'Transfer', '#64748b']] : []),
+          ]}
           value={f.type}
           onChange={(v) => set('type', v)}
         />
       </div>
 
       {f.type === 'transfer' && (
-        <div className="hint">
-          {PEOPLE[f.person].name} gives {f.amount ? money(f.amount) : 'money'} to {PEOPLE[otherPerson(f.person)].name}.
-          The bank total does not change. Use this when one of you borrows or pays back.
+        <div className="form-row transfer-row">
+          <span className="muted small">Give to</span>
+          <AccountPicker accounts={choices} exclude={f.account_id} value={f.to_account_id} onChange={(v) => set('to_account_id', v)} small />
+          <span className="muted small">Bank total does not change. Use it when one borrows from or pays back another.</span>
         </div>
       )}
 
       <div className="form-row">
-        <input
-          className="input grow"
-          placeholder="Note: what was it for?"
-          value={f.note}
-          onChange={(e) => set('note', e.target.value)}
-        />
-        <input className="input" type="date" value={f.date} onChange={(e) => set('date', e.target.value)} />
+        <input className="input grow" placeholder="Note: what was it for?" value={f.note} onChange={(e) => set('note', e.target.value)} />
+        <input className="input" type="date" value={f.date} max={todayISO()} onChange={(e) => set('date', e.target.value)} />
       </div>
 
       {chips.length > 0 && (
         <div className="chips">
           {chips.map((c) => (
-            <button
-              key={c}
-              type="button"
-              className={`chip ${f.note.toLowerCase() === c.toLowerCase() ? 'on' : ''}`}
-              onClick={() => setF((p) => ({ ...p, note: c, category: guessCategory(c, p.type) }))}
-            >
+            <button key={c} type="button" className={`chip ${f.note.toLowerCase() === c.toLowerCase() ? 'on' : ''}`} onClick={() => set('note', c)}>
               {c}
             </button>
           ))}
         </div>
       )}
-
-      <div className="form-row">
-        <select className="input grow" value={f.category} onChange={(e) => set('category', e.target.value)}>
-          <option value="">Category: auto ({guessCategory(f.note, f.type)})</option>
-          {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-        </select>
-      </div>
 
       {err && <div className="form-error">{err}</div>}
       {saved && <div className="form-saved">✓ {saved}</div>}
@@ -159,9 +155,7 @@ export default function EntryForm({ initial, chips = [], onSave, onSaveAnother, 
         {onDelete && <button type="button" className="btn danger-ghost" onClick={onDelete} disabled={busy}>Delete</button>}
         <span className="grow" />
         {onCancel && <button type="button" className="btn ghost" onClick={onCancel} disabled={busy}>Cancel</button>}
-        {onSaveAnother && (
-          <button type="button" className="btn ghost" onClick={() => submit(true)} disabled={busy}>Save &amp; add another</button>
-        )}
+        {onSaveAnother && <button type="button" className="btn ghost" onClick={() => submit(true)} disabled={busy}>Save &amp; add another</button>}
         <button type="submit" className="btn primary" disabled={busy}>
           {busy ? 'Saving…' : initial?.id ? 'Save changes' : 'Add entry'}
         </button>

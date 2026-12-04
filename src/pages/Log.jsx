@@ -1,25 +1,24 @@
 import { useMemo, useState } from 'react';
 import { Pencil, Search, Trash2 } from 'lucide-react';
-import { Amount, Empty, PersonTag, Segmented } from '../components/ui';
-import {
-  PEOPLE, dayLabel, groupByDate, guessCategory, isMissingNote, money, monthLabel, monthOf, otherPerson, sortDesc,
-} from '../utils';
+import { AccountTag, Amount, Empty } from '../components/ui';
+import { accountById, dayLabel, groupByDate, isMissingNote, money, monthLabel, monthOf, sortAccounts, sortDesc, touches } from '../utils';
 
-export default function Log({ txs, month, api, openEntry, params = {} }) {
-  const [person, setPerson] = useState('all');
+export default function Log({ txs, accounts, month, api, openEntry, params = {} }) {
+  const [account, setAccount] = useState('all');
   const [q, setQ] = useState('');
   const [noNote, setNoNote] = useState(Boolean(params.noNote));
   const [allMonths, setAllMonths] = useState(Boolean(params.allMonths));
+  const byId = useMemo(() => accountById(accounts), [accounts]);
 
   const list = useMemo(() => {
     const query = q.trim().toLowerCase();
     return txs
       .filter((t) => allMonths || monthOf(t.date) === month)
-      .filter((t) => person === 'all' || t.person === person || (t.type === 'transfer' && otherPerson(t.person) === person))
+      .filter((t) => account === 'all' || touches(t, account))
       .filter((t) => !noNote || isMissingNote(t))
-      .filter((t) => !query || (t.note || '').toLowerCase().includes(query) || (t.category || '').toLowerCase().includes(query) || String(t.amount).includes(query))
+      .filter((t) => !query || (t.note || '').toLowerCase().includes(query) || String(t.amount).includes(query))
       .sort(sortDesc);
-  }, [txs, month, person, q, noNote, allMonths]);
+  }, [txs, month, account, q, noNote, allMonths]);
 
   const groups = useMemo(() => groupByDate(list), [list]);
   const totalIn = list.filter((t) => t.type === 'in').reduce((s, t) => s + Number(t.amount), 0);
@@ -37,14 +36,15 @@ export default function Log({ txs, month, api, openEntry, params = {} }) {
   return (
     <div className="page">
       <section className="card filters">
-        <Segmented
-          options={[['all', 'All'], ['parthiv', 'Parthiv', PEOPLE.parthiv.color], ['ajith', 'Ajith', PEOPLE.ajith.color]]}
-          value={person}
-          onChange={setPerson}
-        />
+        <select className="input" value={account} onChange={(e) => setAccount(e.target.value)}>
+          <option value="all">All accounts</option>
+          {[...accounts].sort(sortAccounts).map((a) => (
+            <option key={a.id} value={a.id}>{a.name}{a.archived ? ' (archived)' : ''}</option>
+          ))}
+        </select>
         <div className="search">
           <Search size={15} />
-          <input placeholder="Search note, category or amount" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input placeholder="Search note or amount" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
         <label className="check"><input type="checkbox" checked={noNote} onChange={(e) => setNoNote(e.target.checked)} /> Only without note</label>
         <label className="check"><input type="checkbox" checked={allMonths} onChange={(e) => setAllMonths(e.target.checked)} /> All months</label>
@@ -70,9 +70,8 @@ export default function Log({ txs, month, api, openEntry, params = {} }) {
               </div>
               {g.items.map((t) => (
                 <div key={t.id} className={`log-row ${isMissingNote(t) ? 'missing' : ''}`}>
-                  <PersonTag t={t} />
+                  <AccountTag t={t} byId={byId} />
                   <NoteCell t={t} api={api} />
-                  <span className="cat-pill">{t.category || 'Other'}</span>
                   <Amount t={t} />
                   <span className="row-actions">
                     <button className="icon-btn" onClick={() => openEntry(t)} aria-label="Edit"><Pencil size={14} /></button>
@@ -96,10 +95,8 @@ function NoteCell({ t, api }) {
     setEditing(false);
     const note = val.trim();
     if (note === (t.note || '')) return;
-    const patch = { note: note || null };
-    if (!t.category || t.category === 'Other') patch.category = guessCategory(note, t.type);
     try {
-      await api.tx.update(t.id, patch);
+      await api.tx.update(t.id, { note: note || null });
     } catch (e) {
       window.alert(e.message);
       setVal(t.note || '');
@@ -122,8 +119,6 @@ function NoteCell({ t, api }) {
       />
     );
   }
-  if (isMissingNote(t)) {
-    return <button className="no-note" onClick={() => setEditing(true)}>+ Add note</button>;
-  }
+  if (isMissingNote(t)) return <button className="no-note" onClick={() => setEditing(true)}>+ Add note</button>;
   return <span className="note" onDoubleClick={() => setEditing(true)} title="Double-click to edit">{t.note}</span>;
 }
