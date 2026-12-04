@@ -145,3 +145,89 @@ export function findDuplicate(txs, { amount, type, date }) {
   if (!amount || !date) return null;
   return txs.find((t) => t.type === type && Math.abs(Number(t.amount) - amount) < 0.01 && Math.abs(daysBetween(t.date, date)) <= 1) || null;
 }
+
+// ---------- Categories ----------
+export const sortCategories = (a, b) => (a.sort_order - b.sort_order) || a.created_at.localeCompare(b.created_at);
+
+// Words that point to a category, matched against the note. Keyed by the category's name (any case).
+const CATEGORY_WORDS = {
+  food: /\b(tea|chaya|coffee|food|lunch|dinner|breakfast|snacks?|hotel|restaurant|biriyani|biryani|juice|swiggy|zomato|meals?|bakery|parotta|porotta|shawarma|pizza|burger|cake|ice ?cream)\b/i,
+  groceries: /\b(grocer(y|ies)|vegetables?|veg|fish|meat|chicken|beef|milk|supermarket|rice|eggs?|fruits?|provisions?|bigbasket|blinkit|zepto)\b/i,
+  travel: /\b(bus|train|auto|taxi|cab|uber|ola|rapido|petrol|diesel|fuel|metro|tickets?|toll|parking|flight|fastag)\b/i,
+  bills: /\b(recharge|electricity|current bill|kseb|wifi|wi-fi|internet|broadband|rent|emi|gas|cylinder|water bill|jio|airtel|bsnl|dth|insurance|bill|subscription|netflix|hotstar|prime)\b/i,
+  shopping: /\b(amazon|flipkart|myntra|meesho|ajio|dress|shirt|pants|shoes|clothes|shopping|watch|bag)\b/i,
+  health: /\b(medicines?|medical|hospital|doctor|pharmacy|clinic|tablets?|lab|scan|dental|gym)\b/i,
+  family: /\b(family|home|house|amma|achan|mom|dad|mother|father|wife|brother|sister|kids?)\b/i,
+};
+
+/** For each note (lower-case) the category it was given most often. */
+export function learnCategories(txs) {
+  const counts = new Map(); // note -> Map(categoryId -> n)
+  for (const t of txs) {
+    const n = (t.note || '').trim().toLowerCase();
+    if (!n || !t.category_id) continue;
+    if (!counts.has(n)) counts.set(n, new Map());
+    const m = counts.get(n);
+    m.set(t.category_id, (m.get(t.category_id) || 0) + 1);
+  }
+  const best = new Map();
+  for (const [n, m] of counts) best.set(n, [...m.entries()].sort((a, b) => b[1] - a[1])[0][0]);
+  return best;
+}
+
+/** Best category for a note: what you used before for the same note, otherwise a keyword match. */
+export function guessCategory(note, categories, learned) {
+  const n = (note || '').trim().toLowerCase();
+  if (!n) return null;
+  const known = learned?.get(n);
+  if (known && categories.some((c) => c.id === known)) return known;
+  for (const c of categories) {
+    const words = CATEGORY_WORDS[c.name.trim().toLowerCase()];
+    if (words?.test(n)) return c.id;
+  }
+  return null;
+}
+
+// ---------- Periods ----------
+export function addDays(iso, n) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return toISO(new Date(y, m - 1, d + n));
+}
+export function shortDate(iso, withYear = true) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', ...(withYear ? { year: 'numeric' } : {}) });
+}
+
+/** Everything about one account (or 'all') in one month, for the shareable summary. */
+export function monthReport(txs, month, accountId, categories) {
+  const start = `${month}-01`;
+  const next = `${shiftMonth(month, 1)}-01`;
+  const all = accountId === 'all';
+  const inMonth = txs.filter((t) => t.date >= start && t.date < next && (all || touches(t, accountId))).sort(sortAsc);
+  const pick = (b) => (all ? b.total : b.by[accountId] || 0);
+  const r = {
+    opening: pick(balances(txs, { before: start })),
+    closing: pick(balances(txs, { before: next })),
+    received: 0, spent: 0, tin: 0, tout: 0,
+    entries: inMonth,
+  };
+  const byCat = new Map();
+  for (const t of inMonth) {
+    const a = Number(t.amount);
+    if (t.type === 'in') r.received += a;
+    else if (t.type === 'out') {
+      r.spent += a;
+      byCat.set(t.category_id || null, (byCat.get(t.category_id || null) || 0) + a);
+    } else if (!all) {
+      if (t.account_id === accountId) r.tout += a;
+      else r.tin += a;
+    }
+  }
+  const catById = Object.fromEntries(categories.map((c) => [c.id, c]));
+  r.byCategory = [...byCat.entries()]
+    .map(([id, amount]) => ({ id, name: catById[id]?.name || 'No category', color: catById[id]?.color || '#cbd5e1', amount: round2(amount) }))
+    .sort((a, b) => b.amount - a.amount);
+  r.biggest = inMonth.filter((t) => t.type === 'out').sort((a, b) => b.amount - a.amount).slice(0, 3);
+  for (const k of ['received', 'spent', 'tin', 'tout']) r[k] = round2(r[k]);
+  return r;
+}

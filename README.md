@@ -9,8 +9,13 @@ It uses React (Vite) for the page, Supabase for the database and PIN login, and 
 - **Quick add**: amount, account, spent / received / transfer between accounts, note, date, quick-note buttons
 - **Paste a bank SMS**: in the add form, paste the message and the amount, spent / received and date are filled in.
   You check the account and type the note. A warning shows if the same amount was already logged that day.
-- **Dashboard**: bank total, each account's balance and this month's in / out, spending per day, biggest expenses
-- **Daily log**: grouped by day, search, filter by account, "no note" reminder with inline note editing
+- **Categories**: Food, Travel, Bills… (your own list). Picked automatically from the note, learns from what you choose.
+- **Dashboard**: bank total, each account's balance and this month's in / out, where the money went (by category),
+  biggest expenses, spending per day
+- **Month summary**: for one person or the whole account; send on WhatsApp, copy, or print / save as PDF
+- **Daily log**: amount (green = in, red = out), date and note on each line. Filter by any date range, amount range,
+  account, type, category or "no note"; search notes; sort by date or amount; totals for what is shown
+- **Undo**: deleting an entry shows an Undo button for a few seconds
 - **Import / Export**: Excel backup that can be imported back; one-time import of a hand-made sheet
 
 ---
@@ -28,9 +33,10 @@ It uses React (Vite) for the page, Supabase for the database and PIN login, and 
    - In the left menu, open **SQL Editor**, then **New query**.
    - Open the file `supabase/schema.sql` from this folder, copy **everything**, and paste it in.
    - Click **Run**. You should see "Success. No rows returned".
-   - Check: in the left menu, **Table Editor** should now show `accounts` and `transactions`.
-   - **Already set up the first version?** Run `supabase/migrations/002_accounts.sql` instead.
-     It moves your Parthiv / Ajith entries into accounts and removes nothing else.
+   - Check: in the left menu, **Table Editor** should now show `accounts`, `categories` and `transactions`.
+   - **Already set up an earlier version?** Run these instead, one after the other (each is safe to run again):
+     1. `supabase/migrations/002_accounts.sql`: moves your Parthiv / Ajith entries into accounts.
+     2. `supabase/migrations/003_categories.sql`: adds spending categories.
 4. Create your PIN login:
    - Left menu: **Authentication**, then **Users**, then **Add user**, then **Create new user**.
    - Email: your email (any email you own).
@@ -113,4 +119,5 @@ If you change environment variables later, go to **Deployments**, then **⋯**, 
 | "Email not confirmed" | Recreate the user with **Auto Confirm User** ticked. |
 | Data does not load / permission error | Run `supabase/schema.sql` (new project) or the migration (old project) again in the SQL Editor. |
 | "column account_id does not exist" | The database is still the first version. Run `supabase/migrations/002_accounts.sql`. |
+| Yellow bar "Categories need a small database update" | Run `supabase/migrations/003_categories.sql` in the SQL Editor, then reload. |
 | Supabase project paused | Free projects pause after about a week with no use. Open the Supabase dashboard and click **Restore**. |

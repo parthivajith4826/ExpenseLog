@@ -1,9 +1,12 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { Trash2, Wand2 } from 'lucide-react';
 import { supabase, LOGIN_EMAIL } from '../supabase';
+import { ACCOUNT_COLORS, guessCategory, learnCategories, nextColor } from '../utils';
 
-export default function Settings({ autoLock, setAutoLock, onLock }) {
+export default function Settings({ txs, categories, api, needsCategories, autoLock, setAutoLock, onLock }) {
   return (
     <div className="page narrow">
+      {!needsCategories && <Categories txs={txs} categories={categories} api={api} />}
       <div className="grid-2">
         <ChangePin />
         <section className="card">
@@ -65,6 +68,113 @@ function ChangePin() {
         {msg && <div className="form-saved">{msg}</div>}
         <div className="form-actions"><span className="grow" /><button className="btn primary" disabled={busy}>Change PIN</button></div>
       </form>
+    </section>
+  );
+}
+
+function Categories({ txs, categories, api }) {
+  const [name, setName] = useState('');
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [colorFor, setColorFor] = useState(null); // category whose colour picker is open
+
+  const used = useMemo(() => {
+    const m = {};
+    for (const t of txs) if (t.category_id) m[t.category_id] = (m[t.category_id] || 0) + 1;
+    return m;
+  }, [txs]);
+
+  // spending entries with a note but no category, and the category each would get
+  const guesses = useMemo(() => {
+    const learned = learnCategories(txs);
+    return txs
+      .filter((t) => t.type === 'out' && !t.category_id && t.note)
+      .map((t) => [t.id, guessCategory(t.note, categories, learned)])
+      .filter(([, c]) => c);
+  }, [txs, categories]);
+  const withoutCategory = txs.filter((t) => t.type === 'out' && !t.category_id).length;
+
+  async function run(fn) {
+    setBusy(true);
+    setMsg('');
+    try {
+      await fn();
+    } catch (e) {
+      setMsg(e.message || String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const add = (e) => {
+    e.preventDefault();
+    const n = name.trim();
+    if (!n) return;
+    if (categories.some((c) => c.name.toLowerCase() === n.toLowerCase())) return setMsg(`"${n}" is already there.`);
+    run(async () => {
+      await api.categories.add({ name: n, color: nextColor(categories), sort_order: categories.length + 1 });
+      setName('');
+    });
+  };
+
+  const rename = (c, value) => {
+    const n = value.trim();
+    if (!n || n === c.name) return;
+    run(() => api.categories.update(c.id, { name: n }));
+  };
+
+  const remove = (c) => {
+    const n = used[c.id] || 0;
+    if (!window.confirm(`Delete "${c.name}"?${n ? ` Its ${n} entries stay, just without a category.` : ''}`)) return;
+    run(() => api.categories.remove(c.id));
+  };
+
+  const fillOld = () => run(async () => {
+    const byCat = {};
+    for (const [id, c] of guesses) (byCat[c] ||= []).push(id);
+    for (const [c, ids] of Object.entries(byCat)) await api.tx.setCategory(ids, c);
+    setMsg(`Done: ${guesses.length} entries got a category from their note. Check or change any of them in the Daily Log.`);
+  });
+
+  return (
+    <section className="card">
+      <div className="card-head"><h2>Categories</h2><span className="muted small">for spending</span></div>
+      <p className="muted small">
+        Pick one when you add a spending entry. The app picks it for you from the note
+        (it learns: once "tea" is Food, the next "tea" is Food too).
+      </p>
+      <div className="cat-list">
+        {categories.map((c) => (
+          <div key={c.id} className="cat-item">
+            <button className="color-dot sm" style={{ background: c.color }} onClick={() => setColorFor(colorFor === c.id ? null : c.id)} aria-label="Change colour" />
+            <input className="input" defaultValue={c.name} onBlur={(e) => rename(c, e.target.value)} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+            <span className="muted small nowrap">{used[c.id] || 0} entries</span>
+            <button className="icon-btn" onClick={() => remove(c)} aria-label={`Delete ${c.name}`} disabled={busy}><Trash2 size={14} /></button>
+            {colorFor === c.id && (
+              <div className="color-row">
+                {ACCOUNT_COLORS.concat(['#f97316', '#0ea5e9']).map((col) => (
+                  <button key={col} className={`color-dot sm ${c.color === col ? 'on' : ''}`} style={{ background: col }}
+                    onClick={() => { setColorFor(null); run(() => api.categories.update(c.id, { color: col })); }} aria-label={col} />
+                ))}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+      <form className="form-row" onSubmit={add}>
+        <input className="input grow" placeholder="New category, e.g. Fees" value={name} onChange={(e) => setName(e.target.value)} />
+        <button className="btn ghost" disabled={busy || !name.trim()}>Add</button>
+      </form>
+      {withoutCategory > 0 && (
+        <div className="fill-old">
+          <span className="small">
+            {withoutCategory} spending entries have no category.
+            {guesses.length > 0 ? ` ${guesses.length} of them can be filled in from their note.` : ''}
+          </span>
+          {guesses.length > 0 && <button className="btn ghost sm" onClick={fillOld} disabled={busy}><Wand2 size={13} /> Fill them in</button>}
+        </div>
+      )}
+      {msg && <div className="form-saved">{msg}</div>}
     </section>
   );
 }

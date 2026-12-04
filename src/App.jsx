@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase, configured, fetchAll } from './supabase';
-import { activeAccounts, buildChips, isMissingNote, monthOf, todayISO } from './utils';
+import { activeAccounts, buildChips, isMissingNote, money, monthOf, sortCategories, todayISO } from './utils';
 import PinLock from './components/PinLock';
 import Sidebar from './components/Sidebar';
 import Topbar from './components/Topbar';
 import Modal from './components/Modal';
 import EntryForm from './components/EntryForm';
+import MonthSummary from './components/MonthSummary';
 import Dashboard from './pages/Dashboard';
 import Log from './pages/Log';
 import Accounts from './pages/Accounts';
@@ -59,6 +60,12 @@ function Shell({ onLock }) {
   const [month, setMonth] = useState(monthOf(todayISO()));
   const [accounts, setAccounts] = useState([]);
   const [txs, setTxs] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [needsCategories, setNeedsCategories] = useState(false);
+  const [undo, setUndo] = useState(null); // { row } of the last deleted entry
+  const [summary, setSummary] = useState(null); // month whose summary is open
+  const txsRef = useRef(txs);
+  txsRef.current = txs;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [modal, setModal] = useState(null);
@@ -74,6 +81,14 @@ function Shell({ onLock }) {
       ]);
       setAccounts(a);
       setTxs(t);
+      // categories need the 003 database update; the app still works without it
+      try {
+        setCategories((await fetchAll('categories', 'sort_order')).sort(sortCategories));
+        setNeedsCategories(false);
+      } catch {
+        setCategories([]);
+        setNeedsCategories(true);
+      }
     } catch (e) {
       setError(e.message || String(e));
     } finally {
@@ -102,8 +117,39 @@ function Shell({ onLock }) {
     };
   }, [autoLock, onLock]);
 
-  const api = useMemo(() => ({
-    tx: makeCrud('transactions', setTxs),
+  const api = useMemo(() => {
+    const tx = makeCrud('transactions', setTxs);
+    const cats = makeCrud('categories', setCategories);
+    return {
+    tx: {
+      ...tx,
+      // deleting shows an "Undo" bar for a few seconds
+      remove: async (id) => {
+        const row = txsRef.current.find((x) => x.id === id);
+        await tx.remove(id);
+        if (row) setUndo({ row, key: Date.now() });
+      },
+      restore: async (row) => {
+        const { data, error: e } = await supabase.from('transactions').insert(row).select().single();
+        if (e) throw e;
+        setTxs((p) => [...p, data]);
+      },
+      setCategory: async (ids, categoryId) => {
+        for (let i = 0; i < ids.length; i += 200) {
+          const { error: e } = await supabase.from('transactions').update({ category_id: categoryId }).in('id', ids.slice(i, i + 200));
+          if (e) throw e;
+        }
+        const set = new Set(ids);
+        setTxs((p) => p.map((x) => (set.has(x.id) ? { ...x, category_id: categoryId } : x)));
+      },
+    },
+    categories: {
+      ...cats,
+      remove: async (id) => {
+        await cats.remove(id);
+        setTxs((p) => p.map((x) => (x.category_id === id ? { ...x, category_id: null } : x)));
+      },
+    },
     accounts: makeCrud('accounts', setAccounts),
     addMany: async (rows) => {
       const added = [];
@@ -115,7 +161,8 @@ function Shell({ onLock }) {
       setTxs((p) => [...p, ...added]);
       return added.length;
     },
-  }), []);
+    };
+  }, []);
 
   const active = useMemo(() => activeAccounts(accounts), [accounts]);
   const chips = useMemo(() => buildChips(txs), [txs]);
@@ -123,7 +170,7 @@ function Shell({ onLock }) {
   const nav = (name, params = {}) => setPage({ name, params });
   const openEntry = (initial = null) => setModal({ initial, key: Date.now() });
 
-  const common = { txs, accounts, active, month, api, openEntry, chips, nav };
+  const common = { txs, accounts, active, categories, month, api, openEntry, chips, nav, openSummary: (m) => setSummary(m || month) };
   let content;
   if (!loading && !error && accounts.length === 0 && page.name !== 'settings') {
     content = <Accounts {...common} firstRun />;
@@ -139,7 +186,7 @@ function Shell({ onLock }) {
         content = <ImportExport {...common} />;
         break;
       case 'settings':
-        content = <Settings autoLock={autoLock} setAutoLock={setAutoLock} onLock={onLock} />;
+        content = <Settings {...common} needsCategories={needsCategories} autoLock={autoLock} setAutoLock={setAutoLock} onLock={onLock} />;
         break;
       default:
         content = <Dashboard {...common} missingCount={missingCount} />;
@@ -165,6 +212,11 @@ function Shell({ onLock }) {
             Could not load data: {error} <button className="btn ghost sm" onClick={load}>Retry</button>
           </div>
         )}
+        {needsCategories && !loading && (
+          <div className="banner warn">
+            Categories need a small database update: run <code>supabase/migrations/003_categories.sql</code> in Supabase → SQL Editor, then reload.
+          </div>
+        )}
         {loading ? <div className="loading">Loading your entries…</div> : content}
       </main>
 
@@ -177,6 +229,7 @@ function Shell({ onLock }) {
             initial={modal.initial}
             accounts={accounts}
             txs={txs}
+            categories={categories}
             chips={chips}
             onSave={async (row) => {
               if (editing) await api.tx.update(modal.initial.id, row);
@@ -185,7 +238,6 @@ function Shell({ onLock }) {
             }}
             onSaveAnother={editing ? null : async (row) => { await api.tx.add(row); }}
             onDelete={editing ? async () => {
-              if (!window.confirm('Delete this entry?')) return;
               await api.tx.remove(modal.initial.id);
               setModal(null);
             } : null}
@@ -193,6 +245,40 @@ function Shell({ onLock }) {
           />
         </Modal>
       )}
+
+      {summary && <MonthSummary txs={txs} accounts={accounts} categories={categories} month={summary} onClose={() => setSummary(null)} />}
+
+      {undo && <UndoBar key={undo.key} row={undo.row} onUndo={() => api.tx.restore(undo.row)} onDone={() => setUndo(null)} />}
+    </div>
+  );
+}
+
+function UndoBar({ row, onUndo, onDone }) {
+  const [busy, setBusy] = useState(false);
+  const doneRef = useRef(onDone);
+  doneRef.current = onDone;
+  useEffect(() => {
+    const t = setTimeout(() => doneRef.current(), 7000);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <div className="toast" role="status">
+      <span>Deleted {money(row.amount)}{row.note ? ` · ${row.note}` : ''}</span>
+      <button
+        className="toast-btn"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          try {
+            await onUndo();
+          } catch (e) {
+            window.alert(`Could not undo: ${e.message}`);
+          }
+          onDone();
+        }}
+      >
+        {busy ? 'Restoring…' : 'Undo'}
+      </button>
     </div>
   );
 }

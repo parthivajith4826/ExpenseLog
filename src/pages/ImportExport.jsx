@@ -15,7 +15,7 @@ function matchAccount(name, accounts) {
   return partial ? partial.id : NEW;
 }
 
-export default function ImportExport({ txs, accounts, api }) {
+export default function ImportExport({ txs, accounts, categories = [], api }) {
   const [plan, setPlan] = useState(null); // { mode: 'backup' | 'sheets', ... }
   const [fileName, setFileName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -24,10 +24,10 @@ export default function ImportExport({ txs, accounts, api }) {
 
   // ---- export ----
   function exportXlsx() {
-    XLSX.writeFile(buildBackup(txs, sortedAccounts), `expense-log-${todayISO()}.xlsx`);
+    XLSX.writeFile(buildBackup(txs, sortedAccounts, categories), `expense-log-${todayISO()}.xlsx`);
   }
   function exportCsv() {
-    const url = URL.createObjectURL(new Blob([entriesCsv(txs, sortedAccounts)], { type: 'text/csv;charset=utf-8' }));
+    const url = URL.createObjectURL(new Blob([entriesCsv(txs, sortedAccounts, categories)], { type: 'text/csv;charset=utf-8' }));
     const a = document.createElement('a');
     a.href = url;
     a.download = `expense-log-${todayISO()}.csv`;
@@ -103,6 +103,7 @@ export default function ImportExport({ txs, accounts, api }) {
           ids[key] = a.id;
         } else ids[key] = value;
       }
+      const catId = Object.fromEntries(categories.map((c) => [c.name.toLowerCase(), c.id]));
       const n = await api.addMany(pending.map((x) => ({
         date: x.date,
         account_id: ids[x.account],
@@ -110,6 +111,7 @@ export default function ImportExport({ txs, accounts, api }) {
         type: x.type,
         amount: round2(x.amount),
         note: x.note || null,
+        ...(categories.length ? { category_id: (x.type === 'out' && catId[(x.category || '').toLowerCase()]) || null } : {}),
       })));
       setMsg(`Imported ${n} entries.`);
       setPlan(null);

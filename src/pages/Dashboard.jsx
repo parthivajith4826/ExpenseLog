@@ -1,14 +1,14 @@
 import { useMemo } from 'react';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
-import { AlertCircle, Pencil } from 'lucide-react';
+import { AlertCircle, Pencil, Share2 } from 'lucide-react';
 import EntryForm from '../components/EntryForm';
 import { AccountTag, Amount, Empty } from '../components/ui';
 import {
   accountById, balances, dailySeries, dayLabel, isMissingNote, money, monthLabel, monthOf, pad,
-  shiftMonth, sortDesc, summarize, todayISO,
+  monthReport, shiftMonth, sortDesc, summarize, todayISO,
 } from '../utils';
 
-export default function Dashboard({ txs, accounts, active, month, chips, api, openEntry, nav, missingCount }) {
+export default function Dashboard({ txs, accounts, categories, month, chips, api, openEntry, nav, missingCount, openSummary }) {
   const byId = useMemo(() => accountById(accounts), [accounts]);
   const monthStart = `${month}-01`;
   const nextStart = `${shiftMonth(month, 1)}-01`;
@@ -21,6 +21,7 @@ export default function Dashboard({ txs, accounts, active, month, chips, api, op
   const sum = useMemo(() => summarize(monthTx), [monthTx]);
   const days = useMemo(() => dailySeries(monthTx, month, accounts), [monthTx, month, accounts]);
   const top = useMemo(() => monthTx.filter((t) => t.type === 'out').sort((a, b) => b.amount - a.amount).slice(0, 5), [monthTx]);
+  const byCategory = useMemo(() => monthReport(txs, month, 'all', categories).byCategory, [txs, month, categories]);
   const recent = useMemo(() => [...txs].sort(sortDesc).slice(0, 8), [txs]);
 
   // archived accounts still show if they had money this month
@@ -51,6 +52,7 @@ export default function Dashboard({ txs, accounts, active, month, chips, api, op
             <span className="pos">In {money(monthIn)}</span>
             <span className="neg">Out {money(monthOut)}</span>
           </div>
+          <button className="btn ghost sm share-btn" onClick={() => openSummary(month)}><Share2 size={13} /> Share month summary</button>
         </section>
 
         {shown.map((a) => {
@@ -88,7 +90,7 @@ export default function Dashboard({ txs, accounts, active, month, chips, api, op
       <div className="grid-2">
         <section className="card">
           <div className="card-head"><h2>Quick add</h2></div>
-          <EntryForm inline accounts={accounts} txs={txs} chips={chips} onSave={(row) => api.tx.add(row)} />
+          <EntryForm inline accounts={accounts} txs={txs} categories={categories} chips={chips} onSave={(row) => api.tx.add(row)} />
         </section>
         <section className="card">
           <div className="card-head">
@@ -100,7 +102,32 @@ export default function Dashboard({ txs, accounts, active, month, chips, api, op
       </div>
 
       {/* ---------- This month ---------- */}
-      <div className="grid-2 wide-left">
+      <div className="grid-2">
+        <section className="card">
+          <div className="card-head"><h2>Where the money went</h2><span className="muted small">{monthLabel(month)}</span></div>
+          {byCategory.length === 0 ? <Empty>No spending in {monthLabel(month)}.</Empty> : (
+            <div className="cat-bars">
+              {byCategory.map((c) => (
+                <button key={c.id || 'none'} className="cat-bar-row clickable" onClick={() => nav('log', { category: c.id || 'none' })} title="See these entries">
+                  <span className="cat-name"><i style={{ background: c.color }} />{c.name}</span>
+                  <span className="bar"><span style={{ width: `${(c.amount / byCategory[0].amount) * 100}%`, background: c.color }} /></span>
+                  <b>{money(c.amount)}</b>
+                  <span className="muted small pct">{Math.round((c.amount / monthOut) * 100)}%</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {categories.length > 0 && byCategory.some((c) => !c.id) && (
+            <p className="muted small">Entries with no category: open them and pick one, or fill old ones in Settings → Categories.</p>
+          )}
+        </section>
+        <section className="card">
+          <div className="card-head"><h2>Biggest expenses</h2><span className="muted small">{monthLabel(month)}</span></div>
+          {top.length === 0 ? <Empty>Nothing spent yet.</Empty> : <EntryTable rows={top} byId={byId} openEntry={openEntry} compact />}
+        </section>
+      </div>
+
+      <div className="grid-1">
         <section className="card">
           <div className="card-head"><h2>Spending per day</h2><span className="muted small">{monthLabel(month)}</span></div>
           {monthOut === 0 ? <Empty>No spending in {monthLabel(month)}.</Empty> : (
@@ -121,10 +148,6 @@ export default function Dashboard({ txs, accounts, active, month, chips, api, op
               </div>
             </>
           )}
-        </section>
-        <section className="card">
-          <div className="card-head"><h2>Biggest expenses</h2><span className="muted small">{monthLabel(month)}</span></div>
-          {top.length === 0 ? <Empty>Nothing spent yet.</Empty> : <EntryTable rows={top} byId={byId} openEntry={openEntry} compact />}
         </section>
       </div>
     </div>

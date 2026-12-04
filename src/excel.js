@@ -107,7 +107,7 @@ export function parseSheet(rows) {
 }
 
 // ---------------- The app's own backup file ----------------
-const BACKUP_HEADERS = ['Date', 'Account', 'Type', 'To account', 'Amount', 'Note'];
+const BACKUP_HEADERS = ['Date', 'Account', 'Type', 'To account', 'Amount', 'Note', 'Category'];
 const TYPE_LABEL = { in: 'Received', out: 'Spent', transfer: 'Transfer' };
 const LABEL_TYPE = { received: 'in', spent: 'out', transfer: 'transfer', in: 'in', out: 'out' };
 
@@ -132,14 +132,16 @@ export function parseBackup(rows) {
     items.push({
       kind: 'tx', id: `b${i + 2}`, excelRow: i + 2, date, type, amount, account, toAccount,
       note: col('note') === -1 ? '' : String(r[col('note')] || '').trim(), include: true,
+      category: col('category') === -1 ? '' : String(r[col('category')] || '').trim(),
     });
   });
   return items;
 }
 
 /** Workbook with an "Entries" sheet (can be imported back) and one readable sheet per account. */
-export function buildBackup(txs, accounts) {
+export function buildBackup(txs, accounts, categories = []) {
   const byId = Object.fromEntries(accounts.map((a) => [a.id, a]));
+  const catById = Object.fromEntries(categories.map((c) => [c.id, c]));
   const sorted = [...txs].sort(sortAsc);
   const wb = XLSX.utils.book_new();
   const entries = sorted.map((t) => ({
@@ -149,6 +151,7 @@ export function buildBackup(txs, accounts) {
     'To account': t.type === 'transfer' ? byId[t.to_account_id]?.name || '' : '',
     Amount: Number(t.amount),
     Note: t.note || '',
+    Category: catById[t.category_id]?.name || '',
   }));
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(entries, { header: BACKUP_HEADERS }), 'Entries');
   for (const a of accounts) {
@@ -165,7 +168,7 @@ export function buildBackup(txs, accounts) {
   return wb;
 }
 
-export function entriesCsv(txs, accounts) {
-  const wb = buildBackup(txs, accounts);
+export function entriesCsv(txs, accounts, categories = []) {
+  const wb = buildBackup(txs, accounts, categories);
   return XLSX.utils.sheet_to_csv(wb.Sheets.Entries);
 }

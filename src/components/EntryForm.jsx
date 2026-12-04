@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ClipboardPaste, X } from 'lucide-react';
-import { activeAccounts, dayLabel, findDuplicate, money, round2, todayISO } from '../utils';
+import { activeAccounts, dayLabel, findDuplicate, guessCategory, learnCategories, money, round2, todayISO } from '../utils';
 import { parseMoneyText } from '../parse';
 import { AccountPicker, Segmented } from './ui';
 
@@ -10,7 +10,7 @@ import { AccountPicker, Segmented } from './ui';
  * - onSaveAnother(row): optional second button that saves and keeps the form open.
  * - New entries can be filled from a pasted bank SMS (amount, spent / received, date).
  */
-export default function EntryForm({ initial, accounts, txs = [], chips = [], onSave, onSaveAnother, onDelete, onCancel, inline }) {
+export default function EntryForm({ initial, accounts, txs = [], categories = [], chips = [], onSave, onSaveAnother, onDelete, onCancel, inline }) {
   const choices = useMemo(() => {
     const list = activeAccounts(accounts);
     // when editing an entry of an archived account, still show that account
@@ -31,6 +31,7 @@ export default function EntryForm({ initial, accounts, txs = [], chips = [], onS
       type: localStorage.getItem('lastType') || 'out',
       amount: '',
       note: '',
+      category_id: null,
     };
     if (!initial) return base;
     return {
@@ -39,8 +40,12 @@ export default function EntryForm({ initial, accounts, txs = [], chips = [], onS
       to_account_id: initial.to_account_id || base.to_account_id,
       amount: initial.amount != null ? String(initial.amount) : '',
       note: initial.note || '',
+      category_id: initial.category_id || null,
     };
   });
+  const learned = useMemo(() => learnCategories(txs), [txs]);
+  // once the category is picked by hand (or the entry already had one) the note stops changing it
+  const catByHand = useRef(Boolean(initial?.category_id));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [saved, setSaved] = useState('');
@@ -55,6 +60,7 @@ export default function EntryForm({ initial, accounts, txs = [], chips = [], onS
   const set = (k, v) => setF((p) => {
     const next = { ...p, [k]: v };
     if (k === 'account_id' && next.to_account_id === v) next.to_account_id = choices.find((a) => a.id !== v)?.id || '';
+    if (k === 'note' && !catByHand.current) next.category_id = guessCategory(v, categories, learned);
     return next;
   });
 
@@ -99,12 +105,14 @@ export default function EntryForm({ initial, accounts, txs = [], chips = [], onS
         type: f.type,
         amount,
         note: note || null,
+        ...(categories.length ? { category_id: f.type === 'out' ? f.category_id || null : null } : {}),
       };
       localStorage.setItem('lastAccount', f.account_id);
       localStorage.setItem('lastType', f.type);
       await (another ? onSaveAnother : onSave)(row);
       if (another || inline) {
-        setF((p) => ({ ...p, amount: '', note: '' }));
+        setF((p) => ({ ...p, amount: '', note: '', category_id: null }));
+        catByHand.current = false;
         closeSms();
         setSaved(`Saved ${money(amount)}${note ? ` · ${note}` : ''}`);
         setTimeout(() => setSaved(''), 2500);
@@ -196,6 +204,26 @@ export default function EntryForm({ initial, accounts, txs = [], chips = [], onS
           {chips.map((c) => (
             <button key={c} type="button" className={`chip ${f.note.toLowerCase() === c.toLowerCase() ? 'on' : ''}`} onClick={() => set('note', c)}>
               {c}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {f.type === 'out' && categories.length > 0 && (
+        <div className="cat-pick">
+          <span className="muted small">Category</span>
+          {categories.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              className={`cat-chip ${f.category_id === c.id ? 'on' : ''}`}
+              style={f.category_id === c.id ? { background: c.color, borderColor: c.color } : undefined}
+              onClick={() => {
+                catByHand.current = true;
+                set('category_id', f.category_id === c.id ? null : c.id);
+              }}
+            >
+              <i style={{ background: c.color }} />{c.name}
             </button>
           ))}
         </div>
