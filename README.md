@@ -7,8 +7,8 @@ It uses React (Vite) for the page, Supabase for the database and PIN login, and 
 - **PIN / password lock**, auto-lock after inactivity
 - **Accounts**: add, rename, recolour, archive; optional monthly budget with a warning bar
 - **Quick add**: amount, account, spent / received / transfer between accounts, note, date, quick-note buttons
-- **Auto add**: bank SMS forwarded from your phone, pasted SMS text, or payment screenshots (GPay / PhonePe / Paytm)
-  are read automatically. You only pick the account and type the note. Possible duplicates are flagged.
+- **Auto add**: bank SMS forwarded from your phone or pasted in are read automatically (amount, in/out, date, payee).
+  You only pick the account and type the note. Possible duplicates are flagged.
 - **Dashboard**: bank total, each account's balance and this month's in / out, spending per day, biggest expenses
 - **Daily log**: grouped by day, search, filter by account, "no note" reminder with inline note editing
 - **Import / Export**: Excel backup that can be imported back; one-time import of a hand-made sheet
@@ -105,7 +105,7 @@ Open **Settings → Bank SMS**, press **Create my phone link**, and follow the s
 **MacroDroid** (Android) or **Shortcuts** (iPhone). Use **Send a test message** to check it works.
 
 Without automation: on Android, install the app (Chrome → ⋮ → Add to Home screen), then in the Messages app
-long-press a bank SMS → **Share** → **Expenses**. Or paste the text / add a screenshot on the **Auto add** page.
+long-press a bank SMS → **Share** → **Expenses**. Or paste the text on the **Auto add** page.
 
 ## How the money is calculated
 

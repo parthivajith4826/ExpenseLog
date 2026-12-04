@@ -1,55 +1,24 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ClipboardPaste, ImagePlus, MessageSquare, RefreshCw, Smartphone, AlertTriangle } from 'lucide-react';
-import { parseMoneyText, readImageText } from '../parse';
+import { useMemo, useRef, useState } from 'react';
+import { ClipboardPaste, MessageSquare, RefreshCw, Smartphone, AlertTriangle } from 'lucide-react';
+import { parseMoneyText } from '../parse';
 import { AccountPicker, Empty, Segmented } from '../components/ui';
 import { dayLabel, findDuplicate, money, round2, todayISO } from '../utils';
 
 let draftSeq = 0;
-function makeDraft(raw, source, label, lines) {
+function makeDraft(raw, source, label) {
   draftSeq += 1;
-  return { key: `d${draftSeq}`, raw, source, label, ...parseMoneyText(raw, { lines }) };
+  return { key: `d${draftSeq}`, raw, source, label, ...parseMoneyText(raw) };
 }
 
 export default function AutoAdd({ txs, active, api, inbox, params, nav }) {
   const [drafts, setDrafts] = useState(() => (params.shared ? [makeDraft(params.shared, 'shared', 'Shared to the app')] : []));
   const [text, setText] = useState('');
-  const [ocr, setOcr] = useState(null); // { name, progress }
-  const [ocrError, setOcrError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
-  const fileRef = useRef(null);
 
   const phoneItems = useMemo(
     () => inbox.map((i) => ({ key: i.id, inboxId: i.id, raw: i.raw_text, source: 'sms', label: `From your phone · ${new Date(i.received_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}`, ...parseMoneyText(i.raw_text) })),
     [inbox],
   );
-
-  const readScreenshots = useCallback(async (files) => {
-    const images = [...files].filter((f) => f.type.startsWith('image/'));
-    setOcrError('');
-    for (const file of images) {
-      setOcr({ name: file.name || 'screenshot', progress: 0 });
-      try {
-        const { text: raw, lines } = await readImageText(file, (p) => setOcr({ name: file.name || 'screenshot', progress: p }));
-        setDrafts((d) => [makeDraft(raw, 'screenshot', `Screenshot · ${file.name || 'pasted image'}`, lines), ...d]);
-      } catch (e) {
-        setOcrError(`Could not read ${file.name || 'the image'}: ${e.message || e}`);
-      }
-    }
-    setOcr(null);
-  }, []);
-
-  // Ctrl+V a screenshot anywhere on this page
-  useEffect(() => {
-    const onPaste = (e) => {
-      const files = [...(e.clipboardData?.files || [])];
-      if (files.some((f) => f.type.startsWith('image/'))) {
-        e.preventDefault();
-        readScreenshots(files);
-      }
-    };
-    window.addEventListener('paste', onPaste);
-    return () => window.removeEventListener('paste', onPaste);
-  }, [readScreenshots]);
 
   function readText() {
     const parts = text.split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean); // several messages: blank line between
@@ -104,11 +73,10 @@ export default function AutoAdd({ txs, active, api, inbox, params, nav }) {
         )}
       </section>
 
-      {/* ---------- Paste / screenshot ---------- */}
+      {/* ---------- Paste ---------- */}
       <section className="card">
-        <div className="card-head"><h2><ClipboardPaste size={16} /> Paste a message or add a screenshot</h2></div>
-        <div className="auto-inputs">
-          <div className="paste-box">
+        <div className="card-head"><h2><ClipboardPaste size={16} /> Paste a bank message</h2></div>
+        <div className="paste-box">
             <textarea
               className="input"
               rows={4}
@@ -117,29 +85,7 @@ export default function AutoAdd({ txs, active, api, inbox, params, nav }) {
               onChange={(e) => setText(e.target.value)}
             />
             <button className="btn primary" onClick={readText} disabled={!text.trim()}><MessageSquare size={15} /> Read message</button>
-          </div>
-          <div
-            className="drop-box"
-            onClick={() => fileRef.current?.click()}
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => { e.preventDefault(); readScreenshots(e.dataTransfer.files); }}
-          >
-            <ImagePlus size={26} />
-            <b>Add payment screenshots</b>
-            <span className="muted small">GPay, PhonePe, Paytm or bank app. Tap to choose, drag them here, or press Ctrl+V.</span>
-            <span className="muted small">The image is read on this device and never uploaded.</span>
-            <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => { readScreenshots(e.target.files); e.target.value = ''; }} />
-          </div>
         </div>
-        {ocr && (
-          <div className="ocr-progress">
-            Reading {ocr.name}… {ocr.progress}%
-            <div className="bar"><span style={{ width: `${ocr.progress}%` }} /></div>
-            <span className="muted small">The first screenshot takes a little longer (the reader is downloaded once).</span>
-          </div>
-        )}
-        {ocrError && <div className="form-error">{ocrError}</div>}
-
         {drafts.length > 0 && (
           <div className="drafts">
             {drafts.map((d) => (

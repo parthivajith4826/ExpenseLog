@@ -169,7 +169,7 @@ function BankSms({ api }) {
       )}
       {msg && <div className="form-saved">{msg}</div>}
       <p className="muted small">
-        Not using automation? You can also share or paste any bank SMS, or add a payment screenshot, on the <b>Auto add</b> page.
+        Not using automation? You can also share or paste any bank SMS on the <b>Auto add</b> page.
       </p>
     </section>
   );

@@ -60,7 +60,7 @@ function makeCrud(table, setter) {
 
 const PAGE_TITLES = {
   dashboard: 'Dashboard',
-  auto: 'Auto add from SMS & screenshots',
+  auto: 'Auto add from bank SMS',
   log: 'Daily Log',
   accounts: 'Accounts',
   import: 'Import / Export',

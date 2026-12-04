@@ -94,7 +94,7 @@ export default function Dashboard({ txs, accounts, active, month, chips, api, op
         <section className="card">
           <div className="card-head">
             <h2>Quick add</h2>
-            <button className="btn ghost sm" onClick={() => nav('auto')}><Sparkles size={13} /> From SMS / screenshot</button>
+            <button className="btn ghost sm" onClick={() => nav('auto')}><Sparkles size={13} /> From bank SMS</button>
           </div>
           <EntryForm inline accounts={accounts} chips={chips} onSave={(row) => api.tx.add(row)} />
         </section>
