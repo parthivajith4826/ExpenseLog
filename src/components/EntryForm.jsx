@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ClipboardPaste, X } from 'lucide-react';
 import { activeAccounts, dayLabel, findDuplicate, guessCategory, learnCategories, money, round2, todayISO } from '../utils';
 import { parseMoneyText } from '../parse';
+import { friendlyMessage } from '../errors';
 import { AccountPicker, Segmented } from './ui';
 
 /**
@@ -10,7 +11,7 @@ import { AccountPicker, Segmented } from './ui';
  * - onSaveAnother(row): optional second button that saves and keeps the form open.
  * - New entries can be filled from a pasted bank SMS (amount, spent / received, date).
  */
-export default function EntryForm({ initial, accounts, txs = [], categories = [], chips = [], onSave, onSaveAnother, onDelete, onCancel, inline }) {
+export default function EntryForm({ initial, accounts, txs = [], categories = [], chips = [], onSave, onSaveAnother, onDelete, onCancel, inline, compact }) {
   const choices = useMemo(() => {
     const list = activeAccounts(accounts);
     // when editing an entry of an archived account, still show that account
@@ -119,7 +120,7 @@ export default function EntryForm({ initial, accounts, txs = [], categories = []
         amountRef.current?.focus();
       }
     } catch (e) {
-      setErr(e.message || String(e));
+      setErr(`${friendlyMessage(e)} What you typed is kept.`);
     } finally {
       setBusy(false);
     }
@@ -128,7 +129,7 @@ export default function EntryForm({ initial, accounts, txs = [], categories = []
   const typeColor = { out: 'var(--red)', in: 'var(--green)', transfer: '#64748b' };
 
   return (
-    <form className={`entry-form ${inline ? 'inline' : ''}`} onSubmit={(e) => { e.preventDefault(); submit(false); }}>
+    <form className={`entry-form ${inline ? 'inline' : ''} ${compact ? 'compact' : ''}`} onSubmit={(e) => { e.preventDefault(); submit(false); }}>
       {!initial?.id && (sms === null ? (
         <button type="button" className="sms-open" onClick={() => setSms('')}>
           <ClipboardPaste size={14} /> Paste a bank SMS to fill this in
@@ -201,7 +202,7 @@ export default function EntryForm({ initial, accounts, txs = [], categories = []
 
       {chips.length > 0 && (
         <div className="chips">
-          {chips.map((c) => (
+          {(compact ? chips.slice(0, 6) : chips).map((c) => (
             <button key={c} type="button" className={`chip ${f.note.toLowerCase() === c.toLowerCase() ? 'on' : ''}`} onClick={() => set('note', c)}>
               {c}
             </button>
@@ -235,7 +236,7 @@ export default function EntryForm({ initial, accounts, txs = [], categories = []
           {duplicate.note ? ` (${duplicate.note})` : ''}.
         </div>
       )}
-      {err && <div className="form-error">{err}</div>}
+      {err && <div className="form-error box" role="alert">{err}</div>}
       {saved && <div className="form-saved">✓ {saved}</div>}
 
       <div className="form-actions">

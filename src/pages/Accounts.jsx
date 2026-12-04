@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Archive, ArchiveRestore, Pencil, Plus, Trash2 } from 'lucide-react';
 import { ACCOUNT_COLORS, balances, money, nextColor, round2, sortAccounts } from '../utils';
+import { friendlyMessage } from '../errors';
 
 export default function Accounts({ accounts, txs, api, firstRun }) {
   const [form, setForm] = useState(firstRun ? blankForm(accounts) : null);
@@ -35,7 +36,7 @@ export default function Accounts({ accounts, txs, api, firstRun }) {
       else await api.accounts.add({ ...row, sort_order: Math.max(0, ...accounts.map((a) => a.sort_order)) + 1 });
       setForm(null);
     } catch (e2) {
-      setErr(e2.message);
+      setErr(friendlyMessage(e2));
     } finally {
       setBusy(false);
     }
@@ -57,7 +58,7 @@ export default function Accounts({ accounts, txs, api, firstRun }) {
     try {
       await fn();
     } catch (e) {
-      window.alert(e.message);
+      window.alert(friendlyMessage(e));
     }
   }
 

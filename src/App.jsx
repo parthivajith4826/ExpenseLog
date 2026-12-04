@@ -7,6 +7,9 @@ import Topbar from './components/Topbar';
 import Modal from './components/Modal';
 import EntryForm from './components/EntryForm';
 import MonthSummary from './components/MonthSummary';
+import ErrorScreen, { ErrorBoundary, LoadError } from './components/ErrorScreen';
+import SkeletonFor from './components/Skeleton';
+import { errorKind, friendlyMessage } from './errors';
 import Dashboard from './pages/Dashboard';
 import Log from './pages/Log';
 import Accounts from './pages/Accounts';
@@ -15,13 +18,15 @@ import Settings from './pages/Settings';
 
 export default function App() {
   const [session, setSession] = useState(null);
-  const lock = useCallback(async () => {
-    await supabase.auth.signOut();
+  const [lockReason, setLockReason] = useState(''); // '' | 'idle' | 'session' | 'manual'
+  const lock = useCallback(async (reason = 'manual') => {
+    setLockReason(typeof reason === 'string' ? reason : 'manual');
     setSession(null);
+    await supabase.auth.signOut().catch(() => {}); // works offline too
   }, []);
 
   if (!configured) return <SetupNeeded />;
-  if (!session) return <PinLock onUnlock={setSession} />;
+  if (!session) return <PinLock onUnlock={(s) => { setLockReason(''); setSession(s); }} reason={lockReason} />;
   return <Shell onLock={lock} />;
 }
 
@@ -47,6 +52,9 @@ function makeCrud(table, setter) {
   };
 }
 
+// Pages live in the address (#/log) so Back / Forward and bookmarks work.
+const pageFromHash = () => (window.location.hash.replace(/^#\/?/, '').split(/[?/]/)[0] || 'dashboard');
+
 const PAGE_TITLES = {
   dashboard: 'Dashboard',
   log: 'Daily Log',
@@ -56,7 +64,8 @@ const PAGE_TITLES = {
 };
 
 function Shell({ onLock }) {
-  const [page, setPage] = useState({ name: 'dashboard', params: {} });
+  const [page, setPage] = useState(() => ({ name: pageFromHash(), params: {} }));
+  const [online, setOnline] = useState(() => navigator.onLine);
   const [month, setMonth] = useState(monthOf(todayISO()));
   const [accounts, setAccounts] = useState([]);
   const [txs, setTxs] = useState([]);
@@ -67,13 +76,13 @@ function Shell({ onLock }) {
   const txsRef = useRef(txs);
   txsRef.current = txs;
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(null);
   const [modal, setModal] = useState(null);
   const [autoLock, setAutoLock] = useState(() => Number(localStorage.getItem('autoLockMinutes') ?? 10));
 
   const load = useCallback(async () => {
     setLoading(true);
-    setError('');
+    setError(null);
     try {
       const [a, t] = await Promise.all([
         fetchAll('accounts', 'created_at'),
@@ -85,20 +94,41 @@ function Shell({ onLock }) {
       try {
         setCategories((await fetchAll('categories', 'sort_order')).sort(sortCategories));
         setNeedsCategories(false);
-      } catch {
+      } catch (e) {
+        if (errorKind(e) !== 'update') throw e;
         setCategories([]);
         setNeedsCategories(true);
       }
     } catch (e) {
-      setError(e.message || String(e));
+      if (errorKind(e) === 'session') onLock('session');
+      else setError(e);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [onLock]);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  // Back / Forward buttons
+  useEffect(() => {
+    const onHash = () => setPage((p) => (p.name === pageFromHash() ? p : { name: pageFromHash(), params: {} }));
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
+  // Online / offline bar
+  useEffect(() => {
+    const on = () => setOnline(true);
+    const off = () => setOnline(false);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => {
+      window.removeEventListener('online', on);
+      window.removeEventListener('offline', off);
+    };
+  }, []);
 
   // Auto-lock after inactivity
   useEffect(() => {
@@ -106,7 +136,7 @@ function Shell({ onLock }) {
     let timer;
     const reset = () => {
       clearTimeout(timer);
-      timer = setTimeout(onLock, autoLock * 60000);
+      timer = setTimeout(() => onLock('idle'), autoLock * 60000);
     };
     const events = ['mousemove', 'keydown', 'touchstart', 'click', 'scroll'];
     events.forEach((e) => window.addEventListener(e, reset, { passive: true }));
@@ -167,12 +197,22 @@ function Shell({ onLock }) {
   const active = useMemo(() => activeAccounts(accounts), [accounts]);
   const chips = useMemo(() => buildChips(txs), [txs]);
   const missingCount = useMemo(() => txs.filter(isMissingNote).length, [txs]);
-  const nav = (name, params = {}) => setPage({ name, params });
+  const nav = (name, params = {}) => {
+    setPage({ name, params });
+    if (pageFromHash() !== name) window.location.hash = `/${name}`;
+    window.scrollTo(0, 0);
+  };
   const openEntry = (initial = null) => setModal({ initial, key: Date.now() });
 
   const common = { txs, accounts, active, categories, month, api, openEntry, chips, nav, openSummary: (m) => setSummary(m || month) };
   let content;
-  if (!loading && !error && accounts.length === 0 && page.name !== 'settings') {
+  if (loading) {
+    content = <SkeletonFor page={page.name} />;
+  } else if (error) {
+    content = <LoadError error={error} onRetry={load} />;
+  } else if (!PAGE_TITLES[page.name]) {
+    content = <ErrorScreen kind="notfound" onHome={() => nav('dashboard')} />;
+  } else if (accounts.length === 0 && page.name !== 'settings') {
     content = <Accounts {...common} firstRun />;
   } else {
     switch (page.name) {
@@ -197,30 +237,30 @@ function Shell({ onLock }) {
 
   return (
     <div className="layout">
-      <Sidebar page={page.name} nav={nav} missingCount={missingCount} onLock={onLock} />
+      <Sidebar page={page.name} nav={nav} missingCount={missingCount} onLock={() => onLock('manual')} autoLock={autoLock} />
       <main className="main">
         <Topbar
-          title={PAGE_TITLES[page.name]}
+          title={PAGE_TITLES[page.name] || 'Not found'}
           month={month}
           setMonth={setMonth}
-          onAdd={() => openEntry()}
-          onLock={onLock}
+          onAdd={loading || error || active.length === 0 ? null : () => openEntry()}
+          onLock={() => onLock('manual')}
           showMonth={['dashboard', 'log'].includes(page.name)}
         />
-        {error && (
-          <div className="banner error">
-            Could not load data: {error} <button className="btn ghost sm" onClick={load}>Retry</button>
+        {!online && !error && (
+          <div className="banner warn" role="status">
+            You're offline. You can look around, but new entries can't be saved until the internet is back.
           </div>
         )}
-        {needsCategories && !loading && (
+        {needsCategories && !loading && !error && (
           <div className="banner warn">
             Categories need a small database update: run <code>supabase/migrations/003_categories.sql</code> in Supabase → SQL Editor, then reload.
           </div>
         )}
-        {loading ? <div className="loading">Loading your entries…</div> : content}
+        <ErrorBoundary key={page.name}>{content}</ErrorBoundary>
       </main>
 
-      {active.length > 0 && <button className="fab" onClick={() => openEntry()} aria-label="Add entry">+</button>}
+      {active.length > 0 && !loading && !error && <button className="fab" onClick={() => openEntry()} aria-label="Add entry">+</button>}
 
       {modal && (
         <Modal title={editing ? 'Edit entry' : 'Add entry'} onClose={() => setModal(null)}>
@@ -272,7 +312,7 @@ function UndoBar({ row, onUndo, onDone }) {
           try {
             await onUndo();
           } catch (e) {
-            window.alert(`Could not undo: ${e.message}`);
+            window.alert(`Could not undo. ${friendlyMessage(e)}`);
           }
           onDone();
         }}

@@ -36,12 +36,15 @@ export function buildChips(txs, max = 8) {
 }
 
 // ---------- Money ----------
-const nf = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+const nf0 = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
+const nf2 = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+/** ₹1,500 for whole rupees, ₹66,653.30 when there are paise. */
 export function money(n, { sign = false } = {}) {
   const v = round2(n);
   const prefix = v < 0 ? '−' : sign && v > 0 ? '+' : '';
-  return `${prefix}₹${nf.format(Math.abs(v))}`;
+  const a = Math.abs(v);
+  return `${prefix}₹${(Number.isInteger(a) ? nf0 : nf2).format(a)}`;
 }
 
 // ---------- Dates (local, as YYYY-MM-DD strings) ----------

@@ -3,6 +3,7 @@ import { Download, Upload, AlertTriangle } from 'lucide-react';
 import { Segmented } from '../components/ui';
 import { XLSX, buildBackup, entriesCsv, parseBackup, parseSheet } from '../excel';
 import { balances, money, nextColor, round2, sortAccounts, todayISO } from '../utils';
+import { friendlyMessage } from '../errors';
 
 const NEW = '__new__';
 const SKIP = '';
@@ -116,7 +117,7 @@ export default function ImportExport({ txs, accounts, categories = [], api }) {
       setMsg(`Imported ${n} entries.`);
       setPlan(null);
     } catch (e) {
-      setMsg(`Import failed: ${e.message}`);
+      setMsg(`Import failed. ${friendlyMessage(e)}`);
     } finally {
       setBusy(false);
     }

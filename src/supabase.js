@@ -4,6 +4,9 @@ const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
 export const LOGIN_EMAIL = import.meta.env.VITE_LOGIN_EMAIL;
+// https://<ref>.supabase.co -> the project's page in the Supabase dashboard (used on the "database paused" screen)
+const ref = (url || '').match(/^https:\/\/([a-z0-9]+)\.supabase\.co/i)?.[1];
+export const SUPABASE_PROJECT_URL = ref ? `https://supabase.com/dashboard/project/${ref}` : 'https://supabase.com/dashboard';
 export const configured = Boolean(url && key && LOGIN_EMAIL);
 
 // persistSession: false -> the PIN is asked every time the page is opened or reloaded.

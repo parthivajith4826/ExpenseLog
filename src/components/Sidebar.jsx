@@ -1,14 +1,14 @@
 import { LayoutDashboard, ListChecks, Users, FileSpreadsheet, Settings, Lock, Wallet } from 'lucide-react';
 
 const ITEMS = [
-  ['dashboard', 'Dashboard', LayoutDashboard],
-  ['log', 'Daily Log', ListChecks],
-  ['accounts', 'Accounts', Users],
-  ['import', 'Import / Export', FileSpreadsheet],
-  ['settings', 'Settings', Settings],
+  ['dashboard', 'Dashboard', LayoutDashboard, 'Home'],
+  ['log', 'Daily Log', ListChecks, 'Log'],
+  ['accounts', 'Accounts', Users, 'Accounts'],
+  ['import', 'Import / Export', FileSpreadsheet, 'Backup'],
+  ['settings', 'Settings', Settings, 'Settings'],
 ];
 
-export default function Sidebar({ page, nav, missingCount, onLock }) {
+export default function Sidebar({ page, nav, missingCount, onLock, autoLock }) {
   const badges = { log: [missingCount, 'Entries without a note', 'amber'] };
   return (
     <aside className="sidebar">
@@ -17,21 +17,22 @@ export default function Sidebar({ page, nav, missingCount, onLock }) {
         <span>Expense<b>Log</b></span>
       </div>
       <nav>
-        {ITEMS.map(([key, label, Icon]) => {
+        {ITEMS.map(([key, label, Icon, short]) => {
           const [count, title, color] = badges[key] || [];
           return (
-            <button key={key} className={`nav-item ${page === key ? 'active' : ''}`} onClick={() => nav(key)}>
+            <a key={key} href={`#/${key}`} className={`nav-item ${page === key ? 'active' : ''}`} aria-current={page === key ? 'page' : undefined} onClick={(e) => { e.preventDefault(); nav(key); }}>
               <Icon size={18} />
-              <span>{label}</span>
+              <span className="nav-long">{label}</span>
+              <span className="nav-short">{short}</span>
               {count > 0 && <em className={`badge ${color}`} title={title}>{count}</em>}
-            </button>
+            </a>
           );
         })}
-        <button className="nav-item" onClick={onLock}>
-          <Lock size={18} />
-          <span>Lock</span>
-        </button>
       </nav>
+      <div className="sidebar-lock">
+        <span>{autoLock ? `Locks after ${autoLock} min idle` : 'Auto-lock is off'}</span>
+        <button className="link-btn inline" onClick={onLock}><Lock size={13} /> Lock now</button>
+      </div>
     </aside>
   );
 }

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
-import { Pencil, Search, Trash2, X } from 'lucide-react';
+import { Pencil, Search, SlidersHorizontal, Trash2, X } from 'lucide-react';
 import { Empty } from '../components/ui';
+import { friendlyMessage } from '../errors';
 import {
   accountById, isMissingNote, money, monthLabel, monthOf, shiftMonth, shortDate, sortAccounts, sortAsc, sortDesc, todayISO, touches,
 } from '../utils';
@@ -24,7 +25,7 @@ export default function Log({ txs, accounts, categories, month, api, openEntry, 
   const [period, setPeriod] = useState(params.allMonths ? 'all' : 'month');
   const [from, setFrom] = useState(`${month}-01`);
   const [to, setTo] = useState(todayISO());
-  const [account, setAccount] = useState('all');
+  const [account, setAccount] = useState(params.account || 'all');
   const [type, setType] = useState('all');
   const [category, setCategory] = useState(params.category || 'all');
   const [min, setMin] = useState('');
@@ -33,6 +34,7 @@ export default function Log({ txs, accounts, categories, month, api, openEntry, 
   const [noNote, setNoNote] = useState(Boolean(params.noNote));
   const [sort, setSort] = useState('new');
   const [shown, setShown] = useState(PAGE);
+  const [moreOpen, setMoreOpen] = useState(false); // phones: the extra filters fold away
   const byId = useMemo(() => accountById(accounts), [accounts]);
   const catById = useMemo(() => Object.fromEntries(categories.map((c) => [c.id, c])), [categories]);
 
@@ -79,6 +81,7 @@ export default function Log({ txs, accounts, categories, month, api, openEntry, 
   }
 
   const filtered = account !== 'all' || type !== 'all' || category !== 'all' || min || max || q || noNote || period !== 'month';
+  const extraCount = [account !== 'all', type !== 'all', category !== 'all', min || max, noNote, sort !== 'new'].filter(Boolean).length;
   function clear() {
     setPeriod('month'); setAccount('all'); setType('all'); setCategory('all');
     setMin(''); setMax(''); setQ(''); setNoNote(false); setSort('new');
@@ -88,7 +91,7 @@ export default function Log({ txs, accounts, categories, month, api, openEntry, 
     try {
       await api.tx.remove(t.id); // an "Undo" bar appears
     } catch (e) {
-      window.alert(e.message);
+      window.alert(friendlyMessage(e));
     }
   }
 
@@ -108,11 +111,14 @@ export default function Log({ txs, accounts, categories, month, api, openEntry, 
           )}
           <div className="search grow">
             <Search size={15} />
-            <input placeholder="Search note" value={q} onChange={(e) => setQ(e.target.value)} />
+            <input placeholder="Search note" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search note" />
           </div>
+          <button className={`btn ghost sm filters-toggle ${extraCount ? 'on' : ''}`} onClick={() => setMoreOpen((o) => !o)} aria-expanded={moreOpen}>
+            <SlidersHorizontal size={14} /> Filters{extraCount ? ` (${extraCount})` : ''}
+          </button>
         </div>
 
-        <div className="filter-row">
+        <div className={`filter-row more ${moreOpen ? 'open' : ''}`}>
           <select className="input" value={account} onChange={(e) => setAccount(e.target.value)}>
             <option value="all">All accounts</option>
             {[...accounts].sort(sortAccounts).map((a) => <option key={a.id} value={a.id}>{a.name}{a.archived ? ' (archived)' : ''}</option>)}
@@ -146,13 +152,14 @@ export default function Log({ txs, accounts, categories, month, api, openEntry, 
           {filtered && <button className="btn ghost sm" onClick={clear}><X size={13} /> Clear</button>}
         </div>
 
-        <div className="log-totals">
-          <span className="pos">Received <b>{money(totalIn)}</b></span>
-          <span className="neg">Spent <b>{money(totalOut)}</b></span>
-          <span>Difference <b className={totalIn - totalOut < 0 ? 'neg' : 'pos'}>{money(totalIn - totalOut, { sign: true })}</b></span>
-          <span className="muted">{list.length} {list.length === 1 ? 'entry' : 'entries'} · {periodText}</span>
-        </div>
       </section>
+
+      <div className="stat-boxes">
+        <section className="card stat-box"><span>Received</span><b className="pos">+{money(totalIn)}</b></section>
+        <section className="card stat-box"><span>Spent</span><b className="neg">−{money(totalOut)}</b></section>
+        <section className="card stat-box"><span>Difference</span><b className={totalIn - totalOut < 0 ? 'neg' : ''}>{money(totalIn - totalOut, { sign: true })}</b></section>
+        <section className="card stat-box"><span>Entries · {periodText}</span><b>{list.length}</b></section>
+      </div>
 
       {list.length === 0 ? (
         <section className="card"><Empty>No entries match. Try another period or clear the filters.</Empty></section>
@@ -200,7 +207,7 @@ function CategoryCell({ t, categories, catById, api }) {
         className={`cat-select ${c ? '' : 'empty'}`}
         style={c ? { color: c.color, borderColor: `${c.color}55` } : undefined}
         value={t.category_id || ''}
-        onChange={(e) => api.tx.update(t.id, { category_id: e.target.value || null }).catch((err) => window.alert(err.message))}
+        onChange={(e) => api.tx.update(t.id, { category_id: e.target.value || null }).catch((err) => window.alert(friendlyMessage(err)))}
         aria-label="Category"
       >
         <option value="">+ Category</option>
@@ -221,7 +228,7 @@ function NoteCell({ t, api }) {
     try {
       await api.tx.update(t.id, { note: note || null });
     } catch (e) {
-      window.alert(e.message);
+      window.alert(friendlyMessage(e));
       setVal(t.note || '');
     }
   }

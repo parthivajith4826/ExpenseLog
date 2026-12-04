@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Trash2, Wand2 } from 'lucide-react';
 import { supabase, LOGIN_EMAIL } from '../supabase';
 import { ACCOUNT_COLORS, guessCategory, learnCategories, nextColor } from '../utils';
+import { friendlyMessage } from '../errors';
 
 export default function Settings({ txs, categories, api, needsCategories, autoLock, setAutoLock, onLock }) {
   return (
@@ -100,7 +101,7 @@ function Categories({ txs, categories, api }) {
     try {
       await fn();
     } catch (e) {
-      setMsg(e.message || String(e));
+      setMsg(friendlyMessage(e));
     } finally {
       setBusy(false);
     }
