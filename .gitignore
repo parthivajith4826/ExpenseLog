@@ -4,6 +4,7 @@ dist
 .env.local
 .env.*.local
 .vercel
-# your personal bank data — keep it off GitHub
+# personal bank data and editor settings stay off GitHub
 supabase/import_existing_data.sql
+.vscode/
 .DS_Store
