@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Archive, ArchiveRestore, Pencil, Plus, Trash2 } from 'lucide-react';
-import { ACCOUNT_COLORS, balances, money, nextColor, round2, sortAccounts } from '../utils';
+import { ACCOUNT_COLORS, balances, money, nextColor, round2, sortAccounts, todayISO } from '../utils';
 import { friendlyMessage } from '../errors';
 
 export default function Accounts({ accounts, txs, api, firstRun }) {
@@ -28,12 +28,24 @@ export default function Accounts({ accounts, txs, api, firstRun }) {
     if (accounts.some((a) => a.id !== form.id && a.name.toLowerCase() === name.toLowerCase())) return setErr('An account with this name already exists');
     const budget = form.monthly_budget === '' ? null : round2(form.monthly_budget);
     if (budget !== null && !(budget > 0)) return setErr('Budget must be more than 0, or leave it empty');
+    // only asked for a new account; saved as its first "received" entry
+    const current = form.id || form.current_amount === '' ? 0 : round2(form.current_amount);
+    if (current < 0) return setErr('Current amount cannot be less than 0');
     setBusy(true);
     setErr('');
     try {
       const row = { name, color: form.color, monthly_budget: budget };
       if (form.id) await api.accounts.update(form.id, row);
-      else await api.accounts.add({ ...row, sort_order: Math.max(0, ...accounts.map((a) => a.sort_order)) + 1 });
+      else {
+        const added = await api.accounts.add({ ...row, sort_order: Math.max(0, ...accounts.map((a) => a.sort_order)) + 1 });
+        if (current > 0) {
+          try {
+            await api.tx.add({ date: todayISO(), account_id: added.id, type: 'in', amount: current, note: 'Opening balance' });
+          } catch (e3) {
+            window.alert(`${name} was added, but the current amount was not saved. Add it as a "Received" entry. ${friendlyMessage(e3)}`);
+          }
+        }
+      }
       setForm(null);
     } catch (e2) {
       setErr(friendlyMessage(e2));
@@ -126,6 +138,21 @@ export default function Accounts({ accounts, txs, api, firstRun }) {
                 onChange={(e) => setForm({ ...form, monthly_budget: e.target.value })}
               />
             </div>
+            {!form.id && (
+              <div className="form-row">
+                <input
+                  className="input grow"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  inputMode="decimal"
+                  placeholder="Current amount in this account (optional)"
+                  aria-label="Current amount in this account"
+                  value={form.current_amount}
+                  onChange={(e) => setForm({ ...form, current_amount: e.target.value })}
+                />
+              </div>
+            )}
             <div className="form-row">
               <span className="muted small">Colour</span>
               {ACCOUNT_COLORS.map((c) => (
@@ -161,6 +188,6 @@ export default function Accounts({ accounts, txs, api, firstRun }) {
 }
 
 function blankForm(accounts) {
-  return { name: '', color: nextColor(accounts), monthly_budget: '' };
+  return { name: '', color: nextColor(accounts), monthly_budget: '', current_amount: '' };
 }
 
