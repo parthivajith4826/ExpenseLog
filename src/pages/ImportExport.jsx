@@ -16,7 +16,7 @@ function matchAccount(name, accounts) {
   return partial ? partial.id : NEW;
 }
 
-export default function ImportExport({ txs, accounts, categories = [], api }) {
+export default function ImportExport({ txs, accounts, categories = [], api, canEdit }) {
   const [plan, setPlan] = useState(null); // { mode: 'backup' | 'sheets', ... }
   const [fileName, setFileName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -146,7 +146,7 @@ export default function ImportExport({ txs, accounts, categories = [], api }) {
           </div>
         </section>
 
-        <section className="card">
+        {canEdit && <section className="card">
           <div className="card-head"><h2><Upload size={16} /> Import</h2></div>
           <p className="muted small">
             Choose a backup made by this app, or a hand-made sheet (date, amount, note, one sheet per person).
@@ -158,10 +158,10 @@ export default function ImportExport({ txs, accounts, categories = [], api }) {
           </label>
           {fileName && <span className="muted small" style={{ marginLeft: 8 }}>{fileName}</span>}
           {msg && <div className="form-saved">{msg}</div>}
-        </section>
+        </section>}
       </div>
 
-      {plan && (
+      {canEdit && plan && (
         <section className="card import-help">
           <b>{plan.mode === 'backup' ? 'Backup file: match the accounts' : 'Check the preview'}</b>
           {plan.mode === 'backup' ? (
@@ -191,7 +191,7 @@ export default function ImportExport({ txs, accounts, categories = [], api }) {
         </section>
       )}
 
-      {plan?.mode === 'sheets' && plan.sheets.map((sh, si) => (
+      {canEdit && plan?.mode === 'sheets' && plan.sheets.map((sh, si) => (
         <SheetPreview key={sh.name} sheet={sh} si={si} updateItem={updateItem} mapSelect={<MapSelect name={sh.name} />} skipped={plan.mapping[sh.name] === SKIP} />
       ))}
     </div>

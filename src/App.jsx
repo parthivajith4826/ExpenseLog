@@ -78,6 +78,8 @@ function Shell({ onLock }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [modal, setModal] = useState(null);
+  // The app always opens for viewing only; changing data has to be switched on.
+  const [editMode, setEditMode] = useState(false);
   const [autoLock, setAutoLock] = useState(() => Number(localStorage.getItem('autoLockMinutes') ?? 10));
 
   const load = useCallback(async () => {
@@ -202,9 +204,18 @@ function Shell({ onLock }) {
     if (pageFromHash() !== name) window.location.hash = `/${name}`;
     window.scrollTo(0, 0);
   };
-  const openEntry = (initial = null) => setModal({ initial, key: Date.now() });
+  // with no accounts yet there is nothing to protect, and the first one has to be created
+  const canEdit = editMode || accounts.length === 0;
+  const openEntry = (initial = null) => { if (canEdit) setModal({ initial, key: Date.now() }); };
+  const toggleEdit = () => {
+    if (editMode) {
+      setModal(null);
+      setUndo(null);
+    }
+    setEditMode(!editMode);
+  };
 
-  const common = { txs, accounts, active, categories, month, api, openEntry, chips, nav, openSummary: (m) => setSummary(m || month) };
+  const common = { canEdit, txs, accounts, active, categories, month, api, openEntry, chips, nav, openSummary: (m) => setSummary(m || month) };
   let content;
   if (loading) {
     content = <SkeletonFor page={page.name} />;
@@ -236,14 +247,16 @@ function Shell({ onLock }) {
   const editing = modal?.initial?.id;
 
   return (
-    <div className="layout">
+    <div className={`layout ${editMode ? 'editing' : ''}`}>
       <Sidebar page={page.name} nav={nav} missingCount={missingCount} onLock={() => onLock('manual')} autoLock={autoLock} />
       <main className="main">
         <Topbar
           title={PAGE_TITLES[page.name] || 'Not found'}
           month={month}
           setMonth={setMonth}
-          onAdd={loading || error || active.length === 0 ? null : () => openEntry()}
+          onAdd={!canEdit || loading || error || active.length === 0 ? null : () => openEntry()}
+          editMode={editMode}
+          onToggleEdit={loading || error || accounts.length === 0 ? null : toggleEdit}
           onLock={() => onLock('manual')}
           showMonth={['dashboard', 'log'].includes(page.name)}
         />
@@ -260,7 +273,7 @@ function Shell({ onLock }) {
         <ErrorBoundary key={page.name}>{content}</ErrorBoundary>
       </main>
 
-      {active.length > 0 && !loading && !error && <button className="fab" onClick={() => openEntry()} aria-label="Add entry">+</button>}
+      {canEdit && active.length > 0 && !loading && !error && <button className="fab" onClick={() => openEntry()} aria-label="Add entry">+</button>}
 
       {modal && (
         <Modal title={editing ? 'Edit entry' : 'Add entry'} onClose={() => setModal(null)}>

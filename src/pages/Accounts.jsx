@@ -3,7 +3,7 @@ import { Archive, ArchiveRestore, Pencil, Plus, Trash2 } from 'lucide-react';
 import { ACCOUNT_COLORS, balances, money, nextColor, round2, sortAccounts, todayISO } from '../utils';
 import { friendlyMessage } from '../errors';
 
-export default function Accounts({ accounts, txs, api, firstRun }) {
+export default function Accounts({ accounts, txs, api, firstRun, canEdit }) {
   const [form, setForm] = useState(firstRun ? blankForm(accounts) : null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -86,13 +86,13 @@ export default function Accounts({ accounts, txs, api, firstRun }) {
           </div>
         </div>
         <span className={`amt ${b < 0 ? 'neg' : ''}`}>{money(b)}</span>
-        <span className="row-actions always">
+        {canEdit && <span className="row-actions always">
           {!a.archived && <button className="icon-btn" title="Edit" onClick={() => setForm({ ...a, monthly_budget: a.monthly_budget ?? '' })}><Pencil size={15} /></button>}
           {a.archived
             ? <button className="icon-btn" title="Bring back" onClick={() => run(() => api.accounts.update(a.id, { archived: false }))}><ArchiveRestore size={15} /></button>
             : n > 0 && <button className="icon-btn" title="Archive" onClick={() => archive(a)}><Archive size={15} /></button>}
           {n === 0 && <button className="icon-btn" title="Delete" onClick={() => remove(a)}><Trash2 size={15} /></button>}
-        </span>
+        </span>}
       </div>
     );
   };
@@ -110,17 +110,17 @@ export default function Accounts({ accounts, txs, api, firstRun }) {
         <section className="card">
           <div className="card-head">
             <h2>Accounts</h2>
-            <button className="btn primary sm" onClick={() => setForm(blankForm(accounts))}><Plus size={14} /> Add account</button>
+            {canEdit && <button className="btn primary sm" onClick={() => setForm(blankForm(accounts))}><Plus size={14} /> Add account</button>}
           </div>
           {active.map((a) => <Row key={a.id} a={a} />)}
-          <p className="muted small help">
+          {canEdit && <p className="muted small help">
             An account with entries can't be deleted, because that would change the bank total. <b>Archive</b> hides it instead,
             and you can bring it back any time. Move its money to someone else first with a <b>Transfer</b>.
-          </p>
+          </p>}
         </section>
       )}
 
-      {form && (
+      {form && canEdit && (
         <section className="card">
           <div className="card-head"><h2>{form.id ? `Edit ${form.name}` : 'New account'}</h2></div>
           <form className="entry-form" onSubmit={save}>

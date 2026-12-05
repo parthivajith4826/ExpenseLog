@@ -8,7 +8,7 @@ import {
   monthReport, shiftMonth, shortDate, sortDesc, summarize, todayISO,
 } from '../utils';
 
-export default function Dashboard({ txs, accounts, categories, month, chips, api, openEntry, nav, missingCount, openSummary }) {
+export default function Dashboard({ txs, accounts, categories, month, chips, api, openEntry, nav, missingCount, openSummary, canEdit }) {
   const byId = useMemo(() => accountById(accounts), [accounts]);
   const monthStart = `${month}-01`;
   const nextStart = `${shiftMonth(month, 1)}-01`;
@@ -36,7 +36,7 @@ export default function Dashboard({ txs, accounts, categories, month, chips, api
     <div className="page dash">
       {missingCount > 0 && (
         <button className="nudge amber slim" onClick={() => nav('log', { noNote: true, allMonths: true })}>
-          <AlertCircle size={15} /> {missingCount} {missingCount === 1 ? 'entry has' : 'entries have'} no note. Add them while you remember.
+          <AlertCircle size={15} /> {missingCount} {missingCount === 1 ? 'entry has' : 'entries have'} no note.{canEdit && ' Add them while you remember.'}
           <ChevronRight size={15} className="nudge-go" />
         </button>
       )}
@@ -85,11 +85,13 @@ export default function Dashboard({ txs, accounts, categories, month, chips, api
       </section>
 
       {/* ---------- Add · where · recent ---------- */}
-      <div className="dash-row">
-        <section className="card">
-          <div className="card-head"><h2>Quick add</h2></div>
-          <EntryForm inline compact accounts={accounts} txs={txs} categories={categories} chips={chips} onSave={(row) => api.tx.add(row)} />
-        </section>
+      <div className={`dash-row ${canEdit ? '' : 'two'}`}>
+        {canEdit && (
+          <section className="card">
+            <div className="card-head"><h2>Quick add</h2></div>
+            <EntryForm inline compact accounts={accounts} txs={txs} categories={categories} chips={chips} onSave={(row) => api.tx.add(row)} />
+          </section>
+        )}
 
         <section className="card">
           <div className="card-head"><h2>Where the money went</h2><span className="muted small">{money(monthOut)}</span></div>
@@ -117,7 +119,7 @@ export default function Dashboard({ txs, accounts, categories, month, chips, api
             <h2>Recent</h2>
             <button className="link-btn inline small" onClick={() => nav('log')}>View all</button>
           </div>
-          {recent.length === 0 ? <Empty>No entries yet.</Empty> : <MiniRows rows={recent} byId={byId} signed={signed} openEntry={openEntry} />}
+          {recent.length === 0 ? <Empty>No entries yet.</Empty> : <MiniRows rows={recent} byId={byId} signed={signed} openEntry={openEntry} canEdit={canEdit} />}
         </section>
       </div>
 
@@ -144,21 +146,22 @@ export default function Dashboard({ txs, accounts, categories, month, chips, api
         </section>
         <section className="card">
           <div className="card-head"><h2>Biggest expenses</h2><span className="muted small">{monthLabel(month, true)}</span></div>
-          {top.length === 0 ? <Empty>Nothing spent yet.</Empty> : <MiniRows rows={top} byId={byId} signed={signed} openEntry={openEntry} />}
+          {top.length === 0 ? <Empty>Nothing spent yet.</Empty> : <MiniRows rows={top} byId={byId} signed={signed} openEntry={openEntry} canEdit={canEdit} />}
         </section>
       </div>
     </div>
   );
 }
 
-/** Compact list: amount (green / red), date, note. Click a line to edit it. */
-function MiniRows({ rows, byId, signed, openEntry }) {
+/** Compact list: amount (green / red), date, note. When changes are on, click a line to edit it. */
+function MiniRows({ rows, byId, signed, openEntry, canEdit }) {
+  const Line = canEdit ? 'button' : 'div';
   return (
     <div className="mini-rows">
       {rows.map((t) => {
         const s = signed(t);
         return (
-          <button key={t.id} className={`mini-row ${isMissingNote(t) ? 'missing' : ''}`} onClick={() => openEntry(t)} title="Edit">
+          <Line key={t.id} className={`mini-row ${isMissingNote(t) ? 'missing' : ''}`} onClick={canEdit ? () => openEntry(t) : undefined} title={canEdit ? 'Edit' : undefined}>
             <b className={`amt ${s > 0 ? 'pos' : s < 0 ? 'neg' : 'neutral'}`}>{s > 0 ? '+' : s < 0 ? '−' : '⇄ '}{money(t.amount)}</b>
             <span className="mini-date">{shortDate(t.date, false)}</span>
             <span className="mini-note">
@@ -166,7 +169,7 @@ function MiniRows({ rows, byId, signed, openEntry }) {
                 ? `${byId[t.account_id]?.name} → ${byId[t.to_account_id]?.name}${t.note ? ` · ${t.note}` : ''}`
                 : t.note || <span className="no-note-text">No note</span>}
             </span>
-          </button>
+          </Line>
         );
       })}
     </div>

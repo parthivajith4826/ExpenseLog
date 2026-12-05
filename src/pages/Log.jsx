@@ -21,7 +21,7 @@ const SORTS = {
 };
 const PAGE = 200;
 
-export default function Log({ txs, accounts, categories, month, api, openEntry, params = {} }) {
+export default function Log({ txs, accounts, categories, month, api, openEntry, params = {}, canEdit }) {
   const [period, setPeriod] = useState(params.allMonths ? 'all' : 'month');
   const [from, setFrom] = useState(`${month}-01`);
   const [to, setTo] = useState(todayISO());
@@ -176,15 +176,19 @@ export default function Log({ txs, accounts, categories, month, api, openEntry, 
                   {s > 0 ? '+' : s < 0 ? '−' : '⇄ '}{money(t.amount)}
                 </span>
                 <span className="log-date">{shortDate(t.date, period !== 'month')}</span>
-                <NoteCell t={t} api={api} />
-                <CategoryCell t={t} categories={categories} catById={catById} api={api} />
+                <NoteCell t={t} api={api} canEdit={canEdit} />
+                <CategoryCell t={t} categories={categories} catById={catById} api={api} canEdit={canEdit} />
                 <span className="person-tag log-account">
                   <i style={{ background: byId[t.account_id]?.color }} />
                   {byId[t.account_id]?.name}{t.type === 'transfer' && ` → ${byId[t.to_account_id]?.name}`}
                 </span>
                 <span className="row-actions">
-                  <button className="icon-btn" onClick={() => openEntry(t)} aria-label="Edit"><Pencil size={14} /></button>
-                  <button className="icon-btn" onClick={() => remove(t)} aria-label="Delete"><Trash2 size={14} /></button>
+                  {canEdit && (
+                    <>
+                      <button className="icon-btn" onClick={() => openEntry(t)} aria-label="Edit"><Pencil size={14} /></button>
+                      <button className="icon-btn" onClick={() => remove(t)} aria-label="Delete"><Trash2 size={14} /></button>
+                    </>
+                  )}
                 </span>
               </div>
             );
@@ -198,9 +202,10 @@ export default function Log({ txs, accounts, categories, month, api, openEntry, 
   );
 }
 
-function CategoryCell({ t, categories, catById, api }) {
+function CategoryCell({ t, categories, catById, api, canEdit }) {
   if (t.type !== 'out' || categories.length === 0) return <span className="log-cat" />;
   const c = catById[t.category_id];
+  if (!canEdit) return <span className="log-cat">{c && <span className="cat-select" style={{ color: c.color, borderColor: `${c.color}55`, cursor: 'default' }}>{c.name}</span>}</span>;
   return (
     <span className="log-cat">
       <select
@@ -217,7 +222,7 @@ function CategoryCell({ t, categories, catById, api }) {
   );
 }
 
-function NoteCell({ t, api }) {
+function NoteCell({ t, api, canEdit }) {
   const [editing, setEditing] = useState(false);
   const [val, setVal] = useState(t.note || '');
 
@@ -233,6 +238,7 @@ function NoteCell({ t, api }) {
     }
   }
 
+  if (!canEdit) return <span className="note" title={t.note || undefined}>{t.note || <span className="no-note-text">No note</span>}</span>;
   if (editing) {
     return (
       <input

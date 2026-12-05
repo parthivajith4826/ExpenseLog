@@ -4,10 +4,10 @@ import { supabase, LOGIN_EMAIL } from '../supabase';
 import { ACCOUNT_COLORS, guessCategory, learnCategories, nextColor } from '../utils';
 import { friendlyMessage } from '../errors';
 
-export default function Settings({ txs, categories, api, needsCategories, autoLock, setAutoLock, onLock }) {
+export default function Settings({ txs, categories, api, needsCategories, autoLock, setAutoLock, onLock, canEdit }) {
   return (
     <div className="page narrow">
-      {!needsCategories && <Categories txs={txs} categories={categories} api={api} />}
+      {!needsCategories && <Categories txs={txs} categories={categories} api={api} canEdit={canEdit} />}
       <div className="grid-2">
         <ChangePin />
         <section className="card">
@@ -73,7 +73,7 @@ function ChangePin() {
   );
 }
 
-function Categories({ txs, categories, api }) {
+function Categories({ txs, categories, api, canEdit }) {
   const [name, setName] = useState('');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
@@ -147,11 +147,11 @@ function Categories({ txs, categories, api }) {
       <div className="cat-list">
         {categories.map((c) => (
           <div key={c.id} className="cat-item">
-            <button className="color-dot sm" style={{ background: c.color }} onClick={() => setColorFor(colorFor === c.id ? null : c.id)} aria-label="Change colour" />
-            <input className="input" defaultValue={c.name} onBlur={(e) => rename(c, e.target.value)} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+            <button className="color-dot sm" style={{ background: c.color }} onClick={() => setColorFor(colorFor === c.id ? null : c.id)} aria-label="Change colour" disabled={!canEdit} />
+            <input className="input" defaultValue={c.name} readOnly={!canEdit} onBlur={(e) => rename(c, e.target.value)} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
             <span className="muted small nowrap">{used[c.id] || 0} entries</span>
-            <button className="icon-btn" onClick={() => remove(c)} aria-label={`Delete ${c.name}`} disabled={busy}><Trash2 size={14} /></button>
-            {colorFor === c.id && (
+            {canEdit && <button className="icon-btn" onClick={() => remove(c)} aria-label={`Delete ${c.name}`} disabled={busy}><Trash2 size={14} /></button>}
+            {canEdit && colorFor === c.id && (
               <div className="color-row">
                 {ACCOUNT_COLORS.concat(['#f97316', '#0ea5e9']).map((col) => (
                   <button key={col} className={`color-dot sm ${c.color === col ? 'on' : ''}`} style={{ background: col }}
@@ -162,11 +162,13 @@ function Categories({ txs, categories, api }) {
           </div>
         ))}
       </div>
-      <form className="form-row" onSubmit={add}>
-        <input className="input grow" placeholder="New category, e.g. Fees" value={name} onChange={(e) => setName(e.target.value)} />
-        <button className="btn ghost" disabled={busy || !name.trim()}>Add</button>
-      </form>
-      {withoutCategory > 0 && (
+      {canEdit && (
+        <form className="form-row" onSubmit={add}>
+          <input className="input grow" placeholder="New category, e.g. Fees" value={name} onChange={(e) => setName(e.target.value)} />
+          <button className="btn ghost" disabled={busy || !name.trim()}>Add</button>
+        </form>
+      )}
+      {canEdit && withoutCategory > 0 && (
         <div className="fill-old">
           <span className="small">
             {withoutCategory} spending entries have no category.
