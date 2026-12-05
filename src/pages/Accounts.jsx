@@ -28,9 +28,8 @@ export default function Accounts({ accounts, txs, api, firstRun }) {
     if (accounts.some((a) => a.id !== form.id && a.name.toLowerCase() === name.toLowerCase())) return setErr('An account with this name already exists');
     const budget = form.monthly_budget === '' ? null : round2(form.monthly_budget);
     if (budget !== null && !(budget > 0)) return setErr('Budget must be more than 0, or leave it empty');
-    // only asked for a new account; saved as its first "received" entry
+    // only asked for a new account; saved as its first entry (below zero = "spent")
     const current = form.id || form.current_amount === '' ? 0 : round2(form.current_amount);
-    if (current < 0) return setErr('Current amount cannot be less than 0');
     setBusy(true);
     setErr('');
     try {
@@ -38,11 +37,11 @@ export default function Accounts({ accounts, txs, api, firstRun }) {
       if (form.id) await api.accounts.update(form.id, row);
       else {
         const added = await api.accounts.add({ ...row, sort_order: Math.max(0, ...accounts.map((a) => a.sort_order)) + 1 });
-        if (current > 0) {
+        if (current !== 0) {
           try {
-            await api.tx.add({ date: todayISO(), account_id: added.id, type: 'in', amount: current, note: 'Opening balance' });
+            await api.tx.add({ date: todayISO(), account_id: added.id, type: current > 0 ? 'in' : 'out', amount: Math.abs(current), note: 'Opening balance' });
           } catch (e3) {
-            window.alert(`${name} was added, but the current amount was not saved. Add it as a "Received" entry. ${friendlyMessage(e3)}`);
+            window.alert(`${name} was added, but the current amount was not saved. Add it as a "${current > 0 ? 'Received' : 'Spent'}" entry. ${friendlyMessage(e3)}`);
           }
         }
       }
@@ -143,9 +142,7 @@ export default function Accounts({ accounts, txs, api, firstRun }) {
                 <input
                   className="input grow"
                   type="number"
-                  min="0"
                   step="0.01"
-                  inputMode="decimal"
                   placeholder="Current amount in this account (optional)"
                   aria-label="Current amount in this account"
                   value={form.current_amount}
