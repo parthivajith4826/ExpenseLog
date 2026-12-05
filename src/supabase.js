@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { createDemoClient } from './demo';
 
 const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -10,9 +11,17 @@ export const SUPABASE_PROJECT_URL = ref ? `https://supabase.com/dashboard/projec
 export const configured = Boolean(url && key && LOGIN_EMAIL);
 
 // persistSession: false -> the PIN is asked every time the page is opened or reloaded.
-export const supabase = configured
+const realClient = configured
   ? createClient(url, key, { auth: { persistSession: false, autoRefreshToken: true } })
   : null;
+export let supabase = realClient;
+
+// demo mode (temporary): swaps every database call over to the demo_* tables
+export let isDemo = false;
+export function startDemo() {
+  isDemo = true;
+  supabase = createDemoClient(url, key);
+}
 
 // Supabase returns at most 1000 rows per request, so read in pages.
 export async function fetchAll(table, orderCol = 'created_at') {

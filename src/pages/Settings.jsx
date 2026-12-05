@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Trash2, Wand2 } from 'lucide-react';
-import { supabase, LOGIN_EMAIL } from '../supabase';
+import { supabase, isDemo, LOGIN_EMAIL } from '../supabase';
 import { ACCOUNT_COLORS, guessCategory, learnCategories, nextColor } from '../utils';
 import { friendlyMessage } from '../errors';
 
@@ -9,7 +9,7 @@ export default function Settings({ txs, categories, api, needsCategories, autoLo
     <div className="page narrow">
       {!needsCategories && <Categories txs={txs} categories={categories} api={api} canEdit={canEdit} />}
       <div className="grid-2">
-        <ChangePin />
+        {!isDemo && <ChangePin />}
         <section className="card">
           <div className="card-head"><h2>Security</h2></div>
           <div className="summary-rows">
@@ -30,7 +30,7 @@ export default function Settings({ txs, categories, api, needsCategories, autoLo
                 <option value={0}>Never</option>
               </select>
             </div>
-            <div className="summary-row"><span>Signed in as</span><b className="small">{LOGIN_EMAIL}</b></div>
+            <div className="summary-row"><span>Signed in as</span><b className="small">{isDemo ? 'Demo' : LOGIN_EMAIL}</b></div>
           </div>
           <p className="muted small">The app asks for the PIN every time it is opened. Only a signed-in user can read the data.</p>
           <button className="btn ghost" onClick={onLock}>Lock now</button>

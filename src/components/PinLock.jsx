@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Delete, Lock, WifiOff } from 'lucide-react';
-import { supabase, LOGIN_EMAIL } from '../supabase';
+import { supabase, startDemo, LOGIN_EMAIL } from '../supabase';
+import { DEMO_CODE } from '../demo';
 import { errorKind } from '../errors';
 
 const PIN_LENGTH = 6;
@@ -30,7 +31,17 @@ export default function PinLock({ onUnlock, reason }) {
     return () => clearInterval(t);
   }, [waitLeft]);
 
+  const openDemo = useCallback(() => {
+    startDemo();
+    onUnlock({ demo: true });
+  }, [onUnlock]);
+  const typed = useRef(''); // letters typed on a keyboard while the keypad is shown
+
   const signIn = useCallback(async (secret) => {
+    if (secret.trim().toLowerCase() === DEMO_CODE) {
+      openDemo();
+      return;
+    }
     setBusy(true);
     setError('');
     setOffline(false);
@@ -75,7 +86,7 @@ export default function PinLock({ onUnlock, reason }) {
     } else {
       setError(err.message);
     }
-  }, [mode, onUnlock]);
+  }, [mode, onUnlock, openDemo]);
 
   const press = useCallback((d) => {
     setError('');
@@ -92,12 +103,17 @@ export default function PinLock({ onUnlock, reason }) {
     if (mode !== 'pin') return undefined;
     const onKey = (e) => {
       if (blocked) return;
+      if (/^[a-z]$/i.test(e.key)) {
+        typed.current = (typed.current + e.key.toLowerCase()).slice(-DEMO_CODE.length);
+        if (typed.current === DEMO_CODE) openDemo();
+        return;
+      }
       if (/^\d$/.test(e.key)) press(e.key);
       else if (e.key === 'Backspace') back();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [mode, press, back, blocked]);
+  }, [mode, press, back, blocked, openDemo]);
 
   function switchMode() {
     const next = mode === 'pin' ? 'password' : 'pin';

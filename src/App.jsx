@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { supabase, configured, fetchAll } from './supabase';
+import { supabase, configured, fetchAll, isDemo } from './supabase';
 import { activeAccounts, buildChips, isMissingNote, money, monthOf, sortCategories, todayISO } from './utils';
 import PinLock from './components/PinLock';
 import Sidebar from './components/Sidebar';
@@ -20,6 +20,7 @@ export default function App() {
   const [session, setSession] = useState(null);
   const [lockReason, setLockReason] = useState(''); // '' | 'idle' | 'session' | 'manual'
   const lock = useCallback(async (reason = 'manual') => {
+    if (isDemo) return window.location.reload(); // a fresh page is the only way out of the demo
     setLockReason(typeof reason === 'string' ? reason : 'manual');
     setSession(null);
     await supabase.auth.signOut().catch(() => {}); // works offline too
@@ -265,6 +266,7 @@ function Shell({ onLock }) {
             You're offline. You can look around, but new entries can't be saved until the internet is back.
           </div>
         )}
+        {isDemo && <div className="banner warn" role="status">Demo: sample data only. Lock to leave.</div>}
         {needsCategories && !loading && !error && (
           <div className="banner warn">
             Categories need a small database update: run <code>supabase/migrations/003_categories.sql</code> in Supabase → SQL Editor, then reload.
