@@ -1,8 +1,9 @@
-import { LayoutDashboard, ListChecks, Users, FileSpreadsheet, Settings, Lock, Wallet } from 'lucide-react';
+import { LayoutDashboard, ListChecks, Users, FileSpreadsheet, Settings, Lock, Wallet, ChartLine } from 'lucide-react';
 
 const ITEMS = [
   ['dashboard', 'Dashboard', LayoutDashboard, 'Home'],
   ['log', 'Daily Log', ListChecks, 'Log'],
+  ['insights', 'Insights', ChartLine, 'Insights'],
   ['accounts', 'Accounts', Users, 'Accounts'],
   ['import', 'Import / Export', FileSpreadsheet, 'Backup'],
   ['settings', 'Settings', Settings, 'Settings'],

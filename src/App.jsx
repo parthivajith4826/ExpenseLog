@@ -12,6 +12,7 @@ import SkeletonFor from './components/Skeleton';
 import { errorKind, friendlyMessage } from './errors';
 import Dashboard from './pages/Dashboard';
 import Log from './pages/Log';
+import Insights from './pages/Insights';
 import Accounts from './pages/Accounts';
 import ImportExport from './pages/ImportExport';
 import Settings from './pages/Settings';
@@ -59,6 +60,7 @@ const pageFromHash = () => (window.location.hash.replace(/^#\/?/, '').split(/[?/
 const PAGE_TITLES = {
   dashboard: 'Dashboard',
   log: 'Daily Log',
+  insights: 'Insights',
   accounts: 'Accounts',
   import: 'Import / Export',
   settings: 'Settings',
@@ -231,6 +233,9 @@ function Shell({ onLock }) {
       case 'log':
         content = <Log key={JSON.stringify(page.params)} {...common} params={page.params} />;
         break;
+      case 'insights':
+        content = <Insights {...common} />;
+        break;
       case 'accounts':
         content = <Accounts {...common} />;
         break;
@@ -259,7 +264,7 @@ function Shell({ onLock }) {
           editMode={editMode}
           onToggleEdit={loading || error || accounts.length === 0 ? null : toggleEdit}
           onLock={() => onLock('manual')}
-          showMonth={['dashboard', 'log'].includes(page.name)}
+          showMonth={['dashboard', 'log', 'insights'].includes(page.name)}
         />
         {!online && !error && (
           <div className="banner warn" role="status">
